@@ -64,7 +64,7 @@ if [[ $1 == device ]]; then
     variant=${7:-system}
     case "$variant" in
         system) ;;
-        light|dark|large) [[ $ui == compose ]] || die "Display overrides require Compose" ;;
+        light|dark|large|all) [[ $ui == compose ]] || die "Display overrides require Compose" ;;
         *) die "Unknown display variant" ;;
     esac
     device_prepare "$2" "$3" </dev/null

@@ -1,6 +1,6 @@
 name = "tide-android"
 
-version = "0.5.0"
+version = "0.6.0"
 
 readme = "README.md"
 

@@ -112,6 +112,7 @@ The [Compose runner](host/ComposeRunner.kt) reads the merged semantics tree insi
 tide-android device Coast --variant light
 tide-android device Coast --variant dark
 tide-android device Coast --variant large
+tide-android device Coast --variant all
 ```
 
 | Variant | Colors | Text size |
@@ -120,6 +121,19 @@ tide-android device Coast --variant large
 | `light` | Light | System |
 | `dark` | Dark | System |
 | `large` | System | 150% |
+| `all` | Light, dark, then system | System, system, then 150% |
+
+Save one install with `--variant all`. The command builds a single pair of APKs and installs each once. It runs the same scenarios in light, dark and large-text modes on the selected device. The combined offline gallery lines up all three images for each step. Tap an image to zoom. A Todo starter produces 90 frames, a Compose Walk starter 39.
+
+```sh
+tide-android device Coast --variant all > batch.json
+jq -r .gallery batch.json
+# After reviewing that run, compare all three modes against it.
+ref=$(dirname "$(jq -r .report batch.json)")
+tide-android device Coast --variant all --baseline "$ref"
+```
+
+The combined report lists the result of each mode under `runs`. The `light/`, `dark/` and `large/` subdirectories contain normal single-mode reports, images and galleries. Pass the combined directory as the baseline for `all`, or one subdirectory for its matching mode. The builder checks all reference paths before installing either APK. If a test or pixel comparison fails in one mode, the other modes still run and the overall command reports a failure.
 
 Only the debug Compose starter accepts display overrides. They affect the activity's Material color scheme, artwork, system bar styling and Compose font scale. They leave device preferences intact. Keep the `tide.theme:<tone>:<font scale>` tag so the runner can verify the rendered configuration. Reports include `ui` and `variant`. Compare runs with the same toolkit and variant, and review screenshots for clipping or unexpected wrapping. Reports from earlier Views projects default to `views` and `system`.
 

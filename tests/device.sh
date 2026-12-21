@@ -98,3 +98,66 @@ if command -v sha256sum >/dev/null; then
     fi
 fi
 echo 'Device selection, frame transport, pixel comparison and offline gallery passed.'
+
+# The combined run builds one plan, installs one pair, and uses only the selected phone.
+work="$PWD/batch"
+mkdir -p "$work/spec" build
+cp "$repo/host/Frames.java" "$work/"
+echo '[{"name":"a < b","steps":[]}]' > "$work/spec/scenarios.json"
+cat > adb <<'STUB'
+#!/bin/sh
+case "$*" in
+    '-s second install -r --user 0 app.apk'|'-s second install -r --user 0 -t build/tide-test.apk')
+        echo install >> received ;;
+    '-s second shell am instrument --user 0 -w -r -e tide_variant '*)
+        case "$*" in
+            *'tide_variant light '*) mode=light ;;
+            *'tide_variant dark '*) mode=dark ;;
+            *'tide_variant large '*) mode=large ;;
+            *) exit 98 ;;
+        esac
+        echo "$mode" >> received
+        if [ "${BAD_MODE:-}" = "$mode" ]; then
+            echo 'INSTRUMENTATION_RESULT: tide_error=<missing> button'
+            echo 'INSTRUMENTATION_CODE: 0'
+        else
+            cat wire
+        fi ;;
+    *) echo "Unexpected command $*" >&2; exit 99 ;;
+esac
+STUB
+variant=all
+ui=compose
+batch() { run_device "$1" org.example.sample org.example.sample.tidetest ComposeRunner app.apk; }
+batch "" > summary
+cmp <(printf '%s\n' install install light dark large) received
+combined=$(dirname "$(jq -r .report summary)")
+jq -e '.frames==3' summary >/dev/null
+jq -e '.passed and .expected==3 and .variant=="all" and
+    [.frames[].png]==["light/001.png","dark/001.png","large/001.png"]
+    and [.runs[].frames]==[1,1,1]' "$combined/report.json" >/dev/null
+test "$(grep -c '^<figure' "$combined/index.html")" = 3
+grep -q 'a &lt; b' "$combined/index.html"
+grep -q '浅色 · 深色 · 大字号 150%' "$combined/index.html"
+for part in light dark large; do
+    test -s "$combined/$part/index.html"
+    cmp "$combined/$part/001.png" "$repo/docs/preview.png"
+done
+: > received
+BAD_MODE=dark; export BAD_MODE
+status=0
+(batch "$combined") >failed || status=$?
+test "$status" = 3
+cmp <(printf '%s\n' install install light dark large) received
+failed_report=$(jq -r .report failed)
+jq -e '.passed==false and [.runs[].passed]==[true,false,true] and
+    [.frames[].differentPixels]==[0,0] and .expected==3' "$failed_report" >/dev/null
+grep -q 'dark: &lt;missing&gt; button' "$(dirname "$failed_report")/index.html"
+grep -q '<figure class="large">' "$(dirname "$failed_report")/index.html"
+unset BAD_MODE
+: > received
+mv "$combined/large/001.png" "$combined/large/old.png"
+if (batch "$combined") 2>problem; then fail "missing reference"; fi
+grep -q 'Missing baseline image for large' problem
+test ! -s received
+echo 'Batch capture, single installation, partial reports and baseline checks passed.'

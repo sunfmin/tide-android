@@ -61,6 +61,7 @@ refuse 'replay_failed' device "$todo" --serial nonexistent
 test ! -e "$todo/build"
 cp "$work/tasks.json" "$todo/scenarios.json"
 refuse 'Display overrides require a Compose project' device "$project" --variant dark
+refuse 'Display overrides require a Compose project' device "$project" --variant all
 refuse 'usage' device "$compose" --variant unknown
 refuse 'Already exists' new "$project"
 refuse 'invalid application ID' new "$work/bad" --id 'a...b'

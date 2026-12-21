@@ -86,24 +86,74 @@ run_device() {
          {scenario:$case.name,caseIndex:$index,step:.key,tap:.value.tap,scene:.value.expect}]
     ' > "$work/plan"
     expected=$(jq length "$work/plan")
+    local displays=("$variant") display source n image
+    if [[ $variant == all ]]; then displays=(light dark large); fi
+    # Check every reference before either install. A partially valid set cannot
+    # silently turn one mode into an unreviewed capture.
     if [[ -n $baseline ]]; then
-        jq -e --arg package "$package" --slurpfile plan "$work/plan" '
-            .package == $package and ([.frames[]|{scenario,caseIndex,step,tap,scene}] == $plan[0])
-        ' "$baseline/report.json" >/dev/null || die "Baseline package or scenario paths differ"
+        jq -e --arg package "$package" '.package == $package' "$baseline/report.json" >/dev/null ||
+            die "Baseline package differs"
+        for display in "${displays[@]}"; do
+            source=$baseline
+            if [[ $variant == all ]]; then source="$baseline/$display"; fi
+            jq -e --arg package "$package" --arg ui "$ui" --arg variant "$display" --slurpfile plan "$work/plan" '
+                .passed == true and .package == $package and (.ui // "views") == $ui and
+                (.variant // "system") == $variant and ([.frames[]|{scenario,caseIndex,step,tap,scene}] == $plan[0])
+            ' "$source/report.json" >/dev/null || die "Baseline package, variant or scenario paths differ for $display"
+            for ((n=1; n<=expected; n++)); do
+                printf -v image '%03d.png' "$n"
+                [[ -s $source/$image ]] || die "Missing baseline image for $display: $image"
+            done
+        done
     fi
     [[ ! -L build/device ]] || die "Refusing symlink build/device"
     mkdir -p build/device
     install_apk "$apk" "$package" || die "Failed to install $apk"
     install_apk build/tide-test.apk "$test_pkg" || die "Failed to install build/tide-test.apk"
     run=$(mktemp -d build/device/run.XXXXXXXX)
-    rc=0
-    timeout "$((60+expected*15))" "${target[@]}" shell am instrument --user "$phone_user" -w -r \
-        -e tide_variant "$variant" "$test_pkg/dev.tide.test.$runner" > "$work/wire" || rc=$?
-    finish_run "$run" "$package" "$baseline" "$expected" "$rc"
+    local output
+    for display in "${displays[@]}"; do
+        source=$baseline
+        output=$run
+        if [[ $variant == all ]]; then
+            if [[ -n $source ]]; then source="$baseline/$display"; fi
+            output="$run/$display"
+            mkdir "$output"
+        fi
+        rc=0
+        timeout "$((60+expected*15))" "${target[@]}" shell am instrument --user "$phone_user" -w -r \
+            -e tide_variant "$display" "$test_pkg/dev.tide.test.$runner" > "$work/wire" || rc=$?
+        finish_run "$output" "$package" "$source" "$expected" "$rc" "$display"
+    done
+    if [[ $variant == all ]]; then
+        combine_runs "$run" "$baseline"
+    fi
+    if ! jq -e '.passed' "$run/report.json" >/dev/null; then
+        jq -c --arg report "$run/report.json" '{report:$report,error}' "$run/report.json"
+        exit 3
+    fi
+    jq -c --arg report "$run/report.json" --arg gallery "$run/index.html" \
+        '{report:$report,gallery:$gallery,frames:(.frames|length)}' "$run/report.json"
+}
+
+combine_runs() {
+    local run=$1 baseline=$2
+    # List the three versions of each step side by side, even on partial runs.
+    jq -s --arg baseline "$baseline" '
+        {package:.[0].package,ui:.[0].ui,variant:"all",passed:all(.passed),
+         error:([.[]|select(.passed==false)|"\(.variant): \(.error)"]|join(" · ")),
+         baseline:$baseline,expected:(map(.expected)|add),
+         runs:map({variant,passed,expected,frames:(.frames|length),error,
+                   report:(.variant+"/report.json"),gallery:(.variant+"/index.html")}),
+         frames:([to_entries[]|.key as $rank|.value|.variant as $display|.frames[]|
+                  . + {variant:$display,png:($display+"/"+.png),rank:$rank}]
+                 |sort_by(.caseIndex,.step,.rank)|map(del(.rank)))}
+    ' "$run/light/report.json" "$run/dark/report.json" "$run/large/report.json" > "$run/report.json"
+    gallery "$run" "$work"
 }
 
 finish_run() {
-    local run=$1 package=$2 baseline=$3 expected=$4 rc=$5 message
+    local run=$1 package=$2 baseline=$3 expected=$4 rc=$5 variant=$6 message
     if ! java -Djava.awt.headless=true -cp "$work" Frames "$run" "$baseline" "$expected" \
         < "$work/wire" > "$work/frames" 2> "$work/problem"; then
         rc=1
@@ -116,12 +166,6 @@ finish_run() {
          expected:($plan[0]|length),frames:[$frames|to_entries[]|$plan[0][.key]+.value]}
     ' > "$run/report.json"
     gallery "$run" "$work"
-    if [[ $rc != 0 ]]; then
-        jq -cn --arg report "$run/report.json" --arg error "$message" '{report:$report,error:$error}'
-        exit 3
-    fi
-    jq -cn --arg report "$run/report.json" --arg gallery "$run/index.html" --argjson frames "$expected" \
-        '{report:$report,gallery:$gallery,frames:$frames}'
 }
 
 # Keep the gallery portable. Android content URIs cannot always open sibling PNGs.
@@ -144,6 +188,10 @@ h1,h2,p{margin:.35em 0;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,36px)}
 b{color:#066957}strong{color:#ac3719}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:18px;margin-top:14px}
 figure{margin:0;max-width:340px;position:relative}figcaption{margin:8px 0;overflow-wrap:anywhere;font-size:14px}
 img{display:block;width:100%;border-radius:14px;box-shadow:0 1px 6px #1d393523;cursor:zoom-in}
+.matrix{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,2vw,24px);margin:22px 0}
+.matrix figure{max-width:100%}.matrix small{font-family:system-ui,sans-serif}
+.matrix .light{grid-column:1}.matrix .dark{grid-column:2}.matrix .large{grid-column:3}
+@media (max-width:640px){.matrix figcaption{font-size:12px}.matrix img{border-radius:7px}}
 input{position:absolute;opacity:0}input:focus-visible+img{outline:3px solid teal}
 input:checked+img{position:fixed;inset:0;z-index:2;margin:auto;height:100dvh;object-fit:contain;background:#0d2523ed;cursor:zoom-out;border-radius:0}
 </style>
@@ -151,20 +199,28 @@ input:checked+img{position:fixed;inset:0;z-index:2;margin:auto;height:100dvh;obj
 HTML
     jq -r --slurpfile app assets/app.json --rawfile images "$tmp/encoded" '
         ($images|split("\n")) as $png |
-        ({system:"跟随系统",light:"浅色",dark:"深色",large:"大字号 150%"}[.variant // "system"]) as $theme |
+        {system:"跟随系统",light:"浅色",dark:"深色",large:"大字号 150%",all:"浅色 · 深色 · 大字号 150%"} as $themes |
+        $themes[.variant // "system"] as $theme |
+        (.variant == "all") as $combined |
         "<h1>\($app[0].name|@html) · 真机回放</h1>",
         (if .ui == "compose" then "<p>Jetpack Compose · \($theme|@html)</p>" else empty end),
         "<p>\(if .passed then "<b>通过</b>" else "<strong>未通过</strong>" end)　\(.frames|length) / \(.expected) 张截图　\(.package|@html)</p>",
         (if .baseline != "" then "<p>逐像素对比 · 共 \(([.frames[].differentPixels]|add)//0) 个像素不同</p>" else empty end),
+        (.runs[]? | "<p>\($themes[.variant])　\(if .passed then "<b>通过</b>" else "<strong>未通过</strong>" end)　\(.frames) / \(.expected)</p>"),
         "<strong>\(.error|@html)</strong></header>",
         (.frames | to_entries | group_by(.value.caseIndex)[] |
-         "<h2>\(.[0].value.scenario|@html)</h2><section>",
+         "<h2>\(.[0].value.scenario|@html)</h2>",
+         ((if $combined then group_by(.value.step) else [.] end)[] |
+         (if $combined then "<section class=\"matrix\">" else "<section>" end),
          (.[] | .key as $i | .value |
-          "<figure><label><input type=\"checkbox\" aria-label=\"缩放截图 \($i+1)\"><img loading=\"lazy\" alt=\"\(.scene|@html)\" src=\"data:image/png;base64,\($png[$i])\"></label>",
-          "<figcaption><small>\(.step) · \((.tap // "START")|@html) → \(.scene|@html)</small><br>\($app[0].scenes[.scene].title|@html)",
+          (if $combined then "<figure class=\"\(.variant|@html)\">" else "<figure>" end),
+          "<label><input type=\"checkbox\" aria-label=\"缩放截图 \($i+1)\"><img loading=\"lazy\" alt=\"\(.scene|@html)\" src=\"data:image/png;base64,\($png[$i])\"></label>",
+          "<figcaption>",
+          (if $combined then "<b>\($themes[.variant])</b><br>" else empty end),
+          "<small>\(.step) · \((.tap // "START")|@html) → \(.scene|@html)</small><br>\($app[0].scenes[.scene].title|@html)",
           (if .differentPixels>0 then "<strong> Δ \(.differentPixels) px</strong>" else empty end),
           "</figcaption></figure>"),
-         "</section>"),
+         "</section>")),
         "</html>"
     ' "$run/report.json" >> "$run/index.html"
 }

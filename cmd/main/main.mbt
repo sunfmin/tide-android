@@ -112,6 +112,9 @@ impl @help.Command for Command with fn help(self) {
               ("light", "Use the light color scheme"),
               ("dark", "Use the dark color scheme"),
               ("large", "Use 150% text with the system color scheme"),
+              (
+                "all", "Install once and compare light, dark and 150% text side by side",
+              ),
             ],
           ),
         ],
