@@ -1,0 +1,45 @@
+{
+  "name": "山海一日",
+  "start": "home",
+  "scenes": {
+    "home": {
+      "kicker": "周末步行手册   /   01",
+      "title": "今天想走哪条路？",
+      "body": "从小镇的旧车站出发，沿海去看灯塔，或是穿过松林，到山顶等一场日落。",
+      "actions": [
+        {"id": "sea", "label": "沿着海岸走", "to": "coast"},
+        {"id": "hill", "label": "去山里吹风", "to": "forest"}
+      ]
+    },
+    "coast": {
+      "kicker": "海岸线   /   3.2 km   ·   约 50 分钟",
+      "title": "走到白色灯塔",
+      "body": "从车站向东，沿木栈道经过小渔港。拐过最后一片礁石，就能看到灯塔。",
+      "actions": [
+        {"id": "choose", "label": "选定海岸线", "to": "bysea"},
+        {"id": "back", "label": "重新选路线", "to": "home"}
+      ]
+    },
+    "forest": {
+      "kicker": "山林线   /   5.6 km   ·   约 2 小时",
+      "title": "在松林尽头看海",
+      "body": "从车站后面的石阶上山，跟着蓝色路标穿过松林。山顶的木椅正对着海湾。",
+      "actions": [
+        {"id": "choose", "label": "选定山林线", "to": "byhill"},
+        {"id": "back", "label": "重新选路线", "to": "home"}
+      ]
+    },
+    "bysea": {
+      "kicker": "已选路线   /   海岸线",
+      "title": "下一站，白色灯塔",
+      "body": "旧车站 → 小渔港 → 白色灯塔\n全程 3.2 公里，记得带上遮阳帽。",
+      "actions": [{"id": "restart", "label": "再选一次", "to": "home"}]
+    },
+    "byhill": {
+      "kicker": "已选路线   /   山林线",
+      "title": "出发去山顶",
+      "body": "旧车站 → 松林 → 山顶观景台\n全程 5.6 公里，记得带上水和外套。",
+      "actions": [{"id": "restart", "label": "再选一次", "to": "home"}]
+    }
+  }
+}

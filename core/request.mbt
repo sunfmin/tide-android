@@ -1,0 +1,54 @@
+// Generated from the manual by `TIDE_ANDROID_REQUEST=write moon test --target native -p tide-android/cmd/main`: never edit it by hand.
+
+///|
+/// A command, as data: what the binary parsed, one variant per command of
+/// the manual, each field declared by an argument of the command.
+#derive(Eq, Debug)
+pub(all) enum Request {
+  /// `doctor`, as `--help` says.
+  Doctor
+  /// `new`, as `--help` says.
+  New(dir~ : String, id~ : String)
+  /// `check`, as `--help` says.
+  Check(dir~ : String)
+  /// `replay`, as `--help` says.
+  Replay(dir~ : String)
+  /// `preview`, as `--help` says.
+  Preview(dir~ : String)
+  /// `build`, as `--help` says.
+  Build(dir~ : String)
+}
+
+///|
+/// The request as JSON: its command under `command`, its verb under `verb`,
+/// its fields beside them, an optional field `null` when `None`.
+pub impl ToJson for Request with fn to_json(self) {
+  match self {
+    Doctor => @help.tagged("doctor", [])
+    New(dir~, id~) =>
+      @help.tagged("new", [("dir", ToJson::to_json(dir)), ("id", ToJson::to_json(id))])
+    Check(dir~) => @help.tagged("check", [("dir", ToJson::to_json(dir))])
+    Replay(dir~) => @help.tagged("replay", [("dir", ToJson::to_json(dir))])
+    Preview(dir~) => @help.tagged("preview", [("dir", ToJson::to_json(dir))])
+    Build(dir~) => @help.tagged("build", [("dir", ToJson::to_json(dir))])
+  }
+}
+
+///|
+/// The request `json` holds, every key known: what [ToJson] writes, an
+/// optional field or a flag also left out.
+pub impl @json.FromJson for Request with fn from_json(json, path) {
+  let fields = @help.Fields::new(json, path)
+  let request : Request = match (fields.command(), fields.verb()) {
+    ("doctor", None) => Doctor
+    ("new", None) =>
+      New(dir=fields.need("dir"), id=fields.or("id", "local.tide.walk"))
+    ("check", None) => Check(dir=fields.need("dir"))
+    ("replay", None) => Replay(dir=fields.need("dir"))
+    ("preview", None) => Preview(dir=fields.need("dir"))
+    ("build", None) => Build(dir=fields.need("dir"))
+    (command, verb) => raise fields.unknown(command, verb)
+  }
+  fields.end()
+  request
+}

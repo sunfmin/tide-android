@@ -1,0 +1,14 @@
+_build/
+.slimfit/out
+.mooncakes/
+# Written by cmd/main's pre-build (scripts/version.sh).
+/cmd/main/version.mbt
+/service/bundle.mbt
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore
+local.properties
+
+/template/build/

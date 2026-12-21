@@ -1,0 +1,53 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "tide-android/graph"
+
+import {
+  "moonbitlang/core/json",
+  "tide-android/core",
+}
+
+// Values
+pub fn valid_package(String) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct Action {
+  id : String
+  label : String
+  to : String
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct App {
+  name : String
+  start : String
+  scenes : Map[String, Scene]
+}
+pub fn App::replay(Self, Array[Scenario]) -> Result[FixedArray[@core.Trace], String]
+pub fn App::validate(Self, Array[Scenario]) -> String?
+
+#derive(@json.FromJson)
+pub(all) struct Scenario {
+  name : String
+  steps : Array[Step]
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct Scene {
+  kicker : String
+  title : String
+  body : String
+  actions : Array[Action]
+}
+
+#derive(@json.FromJson)
+pub(all) struct Step {
+  tap : String
+  expect : String
+}
+
+// Type aliases
+
+// Traits
