@@ -74,6 +74,7 @@ pub(all) enum Answer {
   Replayed(paths~ : FixedArray[Trace])
   Built(apk~ : String, paths~ : FixedArray[Trace])
   Tested(report~ : String, gallery~ : String, frames~ : Int32)
+  Stopped(stopped~ : String, requests~ : Int32)
   Recorded(
     mode~ : String,
     app_id~ : String,

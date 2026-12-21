@@ -63,6 +63,9 @@ cp "$work/tasks.json" "$todo/scenarios.json"
 refuse 'Display overrides require a Compose project' device "$project" --variant dark
 refuse 'Display overrides require a Compose project' device "$project" --variant all
 refuse 'usage' device "$compose" --variant unknown
+refuse 'usage' device "$compose" --orientation unknown
+refuse 'Live requires Compose' live "$project"
+refuse 'usage' live "$compose" --port 65536
 refuse 'Already exists' new "$project"
 refuse 'invalid application ID' new "$work/bad" --id 'a...b'
 test ! -e "$work/bad"

@@ -222,14 +222,23 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
       Err(reason) => return @core.Answer::refuse(Mismatch, reason, fix)
     }
   }
-  if request is Device(serial~, baseline~, variant~, ..) {
+  if request is Live(serial~, port~, ..) {
+    if port < 0 || port > 65535 {
+      return @core.Answer::usage("Port must be 0 to 65535", command="live")
+    }
+    if !@fs.exists(dir + "/src/MainActivity.kt") {
+      return @core.Answer::usage("Live requires Compose", command="live")
+    }
+    return live(dir, serial, port)
+  }
+  if request is Device(serial~, baseline~, variant~, orientation~, ..) {
     if variant != "system" && !@fs.exists(dir + "/src/MainActivity.kt") {
       return @core.Answer::usage(
         "Display overrides require a Compose project",
         command="device",
       )
     }
-    return device(dir, serial, baseline, variant, plan)
+    return device(dir, serial, baseline, variant, orientation, plan)
   }
   if request is Build(..) {
     if android(dir, "build") is Some(reason) {
@@ -268,6 +277,7 @@ pub async fn handle(request : @core.Request) -> @core.Answer {
       | Replay(dir~)
       | Preview(dir~)
       | Device(dir~, ..)
+      | Live(dir~, ..)
       | Record(dir~, ..)
       | Build(dir~) => project(request, dir)
     }
@@ -287,6 +297,7 @@ async fn device(
   serial : String,
   baseline : String,
   variant : String,
+  orientation : String,
   plan : String,
 ) -> @core.Answer {
   // Stream the validated test plan to the private test APK staging directory.
@@ -313,6 +324,8 @@ async fn device(
           frames_source,
           compose_runner_source,
           variant,
+          live_runner_source,
+          orientation,
         ],
         cwd=dir,
         stdin=Shared(reader),

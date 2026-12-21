@@ -35,6 +35,21 @@ test "a refusal exits with its code, an answer 0" {
 }
 
 ///|
+test "a live request defaults to an ephemeral port and returns its request count" {
+  let live : @core.Request = @json.from_json({
+    "command": "live",
+    "dir": "Coast",
+  })
+  assert_eq(live, @core.Request::Live(dir="Coast", serial="", port=0))
+  assert_eq(round_trip(live), live)
+  let ended = @core.Answer::Stopped(
+    stopped="http://127.0.0.1:12345",
+    requests=17,
+  )
+  assert_eq(round_trip(ended), ended)
+}
+
+///|
 test "record request defaults and saved take IDs survive a JSON round trip" {
   let start : @core.Request = @json.from_json({
     "command": "record",

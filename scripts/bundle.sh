@@ -21,6 +21,7 @@ files() {
     printf ']\n'
 }
 {
+    printf '///|\nlet live_version : String = "tide-android/%s"\n' "$(sed -n 's/^version = "\(.*\)"$/\1/p' moon.mod)"
     files common_files template assets/app.json scenarios.json \
         res/drawable/bay.xml res/drawable/icon.xml res/values/styles.xml
     files views_files template .gitignore AndroidManifest.xml src/MainActivity.java
@@ -36,6 +37,12 @@ files() {
     literal < host/device.sh
     printf '\n///|\nlet record_script : String =\n'
     literal < host/record.sh
+    printf '\n///|\nlet live_script : String =\n'
+    literal < host/live.sh
+    printf '\n///|\nlet live_runner_source : String =\n'
+    literal < host/Live.kt
+    printf '\n///|\nlet live_viewer : String =\n'
+    literal < host/live.html
     printf '\n///|\nlet runner_source : String =\n'
     literal < host/DeviceRunner.java
     printf '\n///|\nlet compose_runner_source : String =\n'

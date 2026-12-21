@@ -127,13 +127,14 @@ case "$*" in
 esac
 STUB
 variant=all
+orientation=landscape
 ui=compose
 batch() { run_device "$1" org.example.sample org.example.sample.tidetest ComposeRunner app.apk; }
 batch "" > summary
 cmp <(printf '%s\n' install install light dark large) received
 combined=$(dirname "$(jq -r .report summary)")
 jq -e '.frames==3' summary >/dev/null
-jq -e '.passed and .expected==3 and .variant=="all" and
+jq -e '.passed and .expected==3 and .variant=="all" and .orientation=="landscape" and
     [.frames[].png]==["light/001.png","dark/001.png","large/001.png"]
     and [.runs[].frames]==[1,1,1]' "$combined/report.json" >/dev/null
 test "$(grep -c '^<figure' "$combined/index.html")" = 3

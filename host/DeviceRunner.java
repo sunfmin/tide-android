@@ -5,6 +5,7 @@ import android.app.KeyguardManager;
 import android.os.PowerManager;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.os.Bundle;
@@ -16,6 +17,7 @@ import android.view.MotionEvent;
 import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.TextView;
 import org.json.JSONArray;
@@ -30,8 +32,10 @@ import java.util.concurrent.TimeUnit;
 
 /** Runs only in the target's process, from a separate, same-signed test APK. */
 public class DeviceRunner extends Instrumentation {
-    private Activity activity;
+    private volatile Activity activity;
+    private String orientation = "system";
     private JSONObject app;
+    private String liveChannel;
     protected JSONObject expectedState;
     private String position = "launch";
     private int frames;
@@ -41,7 +45,28 @@ public class DeviceRunner extends Instrumentation {
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         if (args != null) variant = args.getString("tide_variant", "system");
+        if (args != null) liveChannel = args.getString("tide_live");
+        if (args != null) orientation = args.getString("tide_orientation", "system");
         start();
+    }
+
+    @Override public void callActivityOnCreate(Activity target, Bundle state) {
+        if (getTargetContext().getPackageName().equals(target.getPackageName())) {
+            activity = target;
+            if ("portrait".equals(orientation))
+                target.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            if ("landscape".equals(orientation))
+                target.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        }
+        super.callActivityOnCreate(target, state);
+    }
+
+    // This flag is scoped to visible instrumentation activities. A user can
+    // still switch apps or lock the device. Normal app launches are unchanged.
+    @Override public void callActivityOnResume(Activity target) {
+        super.callActivityOnResume(target);
+        if (getTargetContext().getPackageName().equals(target.getPackageName()))
+            target.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     private static String read(InputStream input) throws Exception {
@@ -81,6 +106,11 @@ public class DeviceRunner extends Instrumentation {
     private void check(String id) throws Exception {
         JSONObject scene = app.getJSONObject("scenes").getJSONObject(id);
         require(activity.hasWindowFocus(), "app window lost focus");
+        if (!"system".equals(orientation)) {
+            int w = root().getWidth(), h = root().getHeight();
+            require("portrait".equals(orientation) ? h > w : w > h,
+                    "expected " + orientation + " window, got " + w + " x " + h);
+        }
         checkScene(id, scene);
     }
 
@@ -216,7 +246,7 @@ public class DeviceRunner extends Instrumentation {
 
     private void capture() throws Exception { capture(false); }
 
-    private void capture(boolean inPlace) throws Exception {
+    protected final Bitmap settledContent(boolean inPlace) throws Exception {
         waitForIdleSync();
         SystemClock.sleep(inPlace ? 420 : 240);
         Bitmap bmp = copyContent();
@@ -234,6 +264,11 @@ public class DeviceRunner extends Instrumentation {
                 bmp = next;
             }
         }
+        return bmp;
+    }
+
+    private void capture(boolean inPlace) throws Exception {
+        Bitmap bmp = settledContent(inPlace);
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         require(bmp.compress(Bitmap.CompressFormat.PNG, 100, png), "PNG encoding failed");
         bmp.recycle();
@@ -246,6 +281,26 @@ public class DeviceRunner extends Instrumentation {
     protected boolean includeCase(String name) { return true; }
     protected void prepareCase(Intent launch) {}
     protected void finishCase() throws Exception {}
+    protected void live(String channel, JSONObject app, JSONArray scenarios) throws Exception {
+        throw new IllegalStateException("Live requires Compose");
+    }
+
+    protected final void openFixture(String fixture, String display) {
+        boolean todo = "todo".equals(app.optString("kind"));
+        String activityName = todo ? "dev.tide.todo.MainActivity" : "dev.tide.walk.MainActivity";
+        Intent launch = new Intent(Intent.ACTION_MAIN)
+                .setClassName(getTargetContext().getPackageName(), activityName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (todo) {
+            require("empty".equals(fixture) || "sample".equals(fixture) || "loadError".equals(fixture),
+                    "Choose a test fixture");
+            launch.putExtra("dev.tide.test.FIXTURE", fixture);
+        }
+        launch.putExtra("dev.tide.test.VARIANT", display);
+        launch.putExtra("dev.tide.test.DRIVEN", true);
+        startActivitySync(launch);
+        waitForIdleSync();
+    }
 
     private void runCase(JSONObject scenario) throws Exception {
         String name = scenario.getString("name");
@@ -260,7 +315,7 @@ public class DeviceRunner extends Instrumentation {
         if (todo) launch.putExtra("dev.tide.test.FIXTURE", scenario.getString("fixture"));
         if (!"system".equals(variant)) launch.putExtra("dev.tide.test.VARIANT", variant);
         prepareCase(launch);
-        activity = startActivitySync(launch);
+        startActivitySync(launch);
         await(current);
         capture();
         JSONArray steps = scenario.getJSONArray("steps");
@@ -290,6 +345,11 @@ public class DeviceRunner extends Instrumentation {
                     "Unlock the device before running the test");
             app = new JSONObject(read(getTargetContext().getAssets().open("app.json")));
             JSONArray scenarios = new JSONArray(read(getContext().getAssets().open("scenarios.json")));
+            if (liveChannel != null) {
+                live(liveChannel, app, scenarios);
+                finish(Activity.RESULT_OK, output);
+                return;
+            }
             for (int i=0; i<scenarios.length(); i++) {
                 JSONObject scenario = scenarios.getJSONObject(i);
                 if (includeCase(scenario.getString("name"))) runCase(scenario);

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>现场预览 · Tide Android</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#152642;--accent:#3b57c5;--line:#dbe3ef}
+body{margin:0;color:var(--ink);font:15px/1.5 system-ui,sans-serif;background:#f4f7fc}
+header{background:white;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:14px 4vw;gap:14px}
+strong{display:flex;align-items:center;gap:.65em;font-size:18px;letter-spacing:-.5px}
+strong:before{content:"";width:29px;height:29px;border-radius:9px;background:linear-gradient(145deg,#3f4db9 45%,#799bef 45% 58%,#60cecb 58% 71%,#374abd 71%)}
+main{padding:26px clamp(16px,4vw,52px);margin:auto;max-width:1100px;display:grid;grid-template-columns:minmax(300px,1fr) minmax(350px,1fr);gap:clamp(18px,5vw,68px)}
+h1{font-size:26px;line-height:1.25;margin:0 0 6px;overflow-wrap:anywhere}h2{font-size:15px;margin:20px 0 8px}
+p{color:#536483;margin:.35em 0 .8em}small,code{font:12px/1.45 ui-monospace,monospace;color:#5b6d89}
+aside{align-self:start;position:sticky;top:20px;text-align:center}
+#screen{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 190px);border:7px solid #152035;border-radius:24px;box-shadow:0 16px 30px #19325d21;margin:0 auto 18px;cursor:pointer;background:white}
+#screen:not([src]){visibility:hidden}
+#state{font-size:14px;color:#226963}#state.error{color:#a5322b}
+button,input,select{color:inherit;font:inherit;border:1px solid #cdd7e6;background:white;border-radius:11px;padding:10px 13px;min-height:44px;min-width:0}
+select,input{width:100%}button{cursor:pointer;font-weight:550;white-space:normal;overflow-wrap:anywhere}
+button:hover:not(:disabled),button.active{color:white;background:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #98acfa}
+.controls,.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar{margin-top:12px}.bar>*{flex:1}#form{display:grid;grid-template-columns:1fr auto;gap:8px}#form[hidden]{display:none}
+#form button{background:var(--accent);color:white}#ops{display:grid;gap:6px;margin-top:12px}
+#ops button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;font-size:14px}
+#ops button:hover code{color:inherit}
+#log{margin-top:20px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{position:static}#screen{max-height:56dvh}#ops{max-height:none}header strong{font-size:16px}}
+</style>
+<header><strong>Tide Android</strong><span id="state" role="status" aria-live="polite">连接中…</span></header>
+<main>
+<aside><img id="screen" alt="当前测试场景，直接点按其中的按钮"><small id="frame"></small>
+<p>可直接点击预览中的按钮，手机请保持解锁。<br>这里只操作应用内的测试数据。</p></aside>
+<section>
+<h1 id="title">现场预览</h1><p id="runtime"></p>
+<label for="scene">场景</label><select id="scene" disabled></select>
+<div class="bar" id="modes"></div>
+<div class="bar"><button id="reset">重置场景</button><button id="refresh">刷新画面</button><button id="close">结束会话</button></div>
+<h2>可操作控件</h2>
+<form id="form" hidden><input id="input" maxlength="120" placeholder="输入示例标题" aria-label="示例标题"><button>填入</button></form>
+<div id="ops"></div>
+<p id="log">切换场景或显示模式会重置当前操作。请使用示例文字。</p>
+</section></main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+let url='',variants=[],controls=[],frame=null,busy=false,ended=false
+function status(text,error=false){$('state').textContent=text;$('state').className=error?'error':''}
+async function request(path,body,method=body?'POST':'GET'){
+ const response=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+ const {value}=await response.json()
+ if(!response.ok)throw Error(value?.message||'请检查手机连接')
+ return value
+}
+const get=path=>request(url+path)
+const post=(path,data={})=>request(url+path,data)
+async function run(work){
+ if(busy||ended)return
+ busy=true
+ status('更新中…')
+ try{await work();if(!ended)await refresh();status(ended?'会话已结束':'已连接 · 测试场景')}
+ catch(e){status(e.message,true)}
+ finally{busy=false}
+}
+function button(label,click){
+ const b=document.createElement('button')
+ b.type='button';b.textContent=label;b.onclick=click;return b
+}
+function act(node){
+ if(node.traits.includes('disabled')||busy)return
+ if(node.role==='textbox'){$('input').focus();return}
+ if(!['button','checkbox'].includes(node.role))return
+ run(async()=>{await post('/element/'+node.element+'/click');$('log').textContent='刚刚点击了「'+node.label+'」'})
+}
+async function refresh(){
+ const inspection=await get('/moonlight/inspect')
+ const capture=await get('/moonlight/capture')
+ if(capture.state.frame!==inspection.state.frame)throw Error('画面已变化，请刷新')
+ frame=capture.state;controls=inspection.controls
+ $('screen').src='data:image/png;base64,'+capture.image
+ $('frame').textContent='FRAME '+String(frame.frame).padStart(3,'0')+'  ·  '+capture.pixelWidth+' × '+capture.pixelHeight
+ $('scene').value=frame.scenario
+ $('modes').replaceChildren(...variants.map((v,i)=>{
+    const b=button(['浅色','深色','大字号 150%'][i]||v.appearance,()=>select(frame.scenario,v))
+    b.classList.toggle('active',v.appearance===frame.variant.appearance&&v.textCategory===frame.variant.textCategory)
+    return b
+ }))
+ const input=controls.find(c=>c.role==='textbox')
+ $('form').hidden=!input
+ if(input)$('input').value=input.value||''
+ $('ops').replaceChildren()
+ for(const c of controls){
+   if(!['button','checkbox'].includes(c.role))continue
+   const selected=c.traits.includes('selected')
+   const prefix=c.role==='checkbox'?(selected?'重新打开 · ':'完成 · '):
+     c.semanticId.startsWith('edit-')?'编辑 · ':selected?'✓  ':''
+   const b=button(prefix+c.label,()=>act(c))
+   b.disabled=c.traits.includes('disabled')
+   const key=document.createElement('code');key.textContent=c.semanticId;b.append(key)
+   $('ops').append(b)
+ }
+}
+function select(scenario,variant){run(async()=>{
+ await post('/moonlight/select',{scenario,variant})
+ $('log').textContent='已载入所选场景。切换显示模式会重置当前操作。'
+})}
+$('scene').onchange=e=>select(e.target.value,frame.variant)
+$('screen').onclick=e=>{
+ if(!frame||busy)return
+ const img=$('screen'),r=img.getBoundingClientRect(),bounds=frame.observation.bounds
+ const x=(e.clientX-r.left-img.clientLeft)/img.clientWidth*bounds.width
+ const y=(e.clientY-r.top-img.clientTop)/img.clientHeight*bounds.height
+ const hit=controls.filter(c=>['button','checkbox','textbox'].includes(c.role)).find(({rect:r})=>x>=r.x&&y>=r.y&&x<r.x+r.width&&y<r.y+r.height)
+ if(hit)act(hit)
+}
+$('form').onsubmit=e=>{
+ e.preventDefault()
+ const text=$('input').value
+ run(async()=>{const c=controls.find(c=>c.role==='textbox');if(!c)return
+   const id='/element/'+c.element
+   await post(id+'/clear');if(text)await post(id+'/value',{text})
+ })
+}
+$('refresh').onclick=()=>run(async()=>{})
+$('reset').onclick=()=>run(()=>post('/moonlight/reset'))
+$('close').onclick=()=>run(async()=>{
+ await request(url,null,'DELETE')
+ ended=true;url='';$('screen').removeAttribute('src');$('ops').replaceChildren();$('form').hidden=true
+ $('frame').textContent='会话已结束。刷新页面重新连接。'
+ document.querySelectorAll('button,select').forEach(b=>b.disabled=true)
+})
+addEventListener('pagehide',()=>{if(url)fetch(url,{method:'DELETE',keepalive:true}).catch(()=>{})})
+run(async()=>{
+ const data=await request('/session',{capabilities:{alwaysMatch:{'moonlight:profile':'1.5'}}})
+ url='/session/'+data.sessionId
+ const cap=data.capabilities
+ $('title').textContent=cap['moonlight:app'].project
+ $('runtime').textContent='Android '+cap['moonlight:runtime'].osVersion+' · Moonlight '+cap['moonlight:profile']
+ const {scenarios}=await get('/moonlight/scenarios')
+ variants=scenarios[0].variants
+ for(const scene of scenarios)$('scene').add(new Option(scene.title,scene.id))
+ $('scene').disabled=false
+})
+</script>
+</html>

@@ -135,7 +135,30 @@ tide-android device Coast --variant all --baseline "$ref"
 
 The combined report lists the result of each mode under `runs`. The `light/`, `dark/` and `large/` subdirectories contain normal single-mode reports, images and galleries. Pass the combined directory as the baseline for `all`, or one subdirectory for its matching mode. The builder checks all reference paths before installing either APK. If a test or pixel comparison fails in one mode, the other modes still run and the overall command reports a failure.
 
+### Check orientation
+
+```sh
+tide-android device Tasks --variant all --orientation portrait
+tide-android device Tasks --variant all --orientation landscape
+```
+
+The default `system` follows the phone. A requested orientation applies to the visible test activity. The runner checks the actual window dimensions and keeps the screen awake while testing. It does not modify system rotation or timeout preferences. Keep a separate baseline for each orientation, including the direction the phone faces. The Todo starter uses two columns for a wide landscape window.
+
 Only the debug Compose starter accepts display overrides. They affect the activity's Material color scheme, artwork, system bar styling and Compose font scale. They leave device preferences intact. Keep the `tide.theme:<tone>:<font scale>` tag so the runner can verify the rendered configuration. Reports include `ui` and `variant`. Compare runs with the same toolkit and variant, and review screenshots for clipping or unexpected wrapping. Reports from earlier Views projects default to `views` and `system`.
+
+## Live preview and Moonlight
+
+运行 `device` 后，在连接手机的电脑上运行 `tide-android live Tasks`，用浏览器打开输出的本机地址。点击画面中的按钮，输入示例标题，或跳转到已有测试的某一步。手机需要保持解锁，测试应用保持前台。预览使用独立的测试会话，退出时会移除临时连接。
+
+```sh
+tide-android new Tasks --template todo
+tide-android device Tasks
+tide-android live Tasks
+```
+
+The Compose test APK serves isolated scenes to a local viewer or a Moonlight client. The CLI announces a temporary WebDriver endpoint on 127.0.0.1 and closes it when stdin closes or after ten minutes without a scene request. The app needs no network permission. [Read about the client, available commands and session limits](docs/live.md).
+
+<img src="docs/live.png" width="820" alt="Local browser preview showing an Android Todo test session and its controls">
 
 ## Scope and tests
 

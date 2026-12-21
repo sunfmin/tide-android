@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import org.json.JSONObject
+import org.json.JSONArray
 
 /** Inspect only the target activity's merged Compose tree on its main thread. */
 open class ComposeRunner : DeviceRunner() {
@@ -21,7 +22,7 @@ open class ComposeRunner : DeviceRunner() {
         return null
     }
 
-    private fun nodes() = buildList {
+    internal fun nodes() = buildList {
         fun visit(node: SemanticsNode) {
             add(node)
             node.children.forEach(::visit)
@@ -32,6 +33,12 @@ open class ComposeRunner : DeviceRunner() {
     private val SemanticsNode.tag get() = config.getOrNull(SemanticsProperties.TestTag)
     private val SemanticsNode.text get() = config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
     private val SemanticsNode.enabled get() = SemanticsProperties.Disabled !in config
+
+    override fun live(channel: String, app: JSONObject, scenarios: JSONArray) {
+        Live(this, app, scenarios).serve(channel)
+    }
+
+    internal fun fillTitle(value: String) = input("title", value)
 
     override fun checkScene(id: String, scene: JSONObject) {
         val tree = nodes()

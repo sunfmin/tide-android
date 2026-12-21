@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -68,7 +69,7 @@ class MainActivity : ComponentActivity() {
                     Box(contentAlignment = Alignment.TopCenter) {
                         key(model.page) {
                             Column(
-                                Modifier.widthIn(max = 580.dp).fillMaxSize()
+                                Modifier.widthIn(max = if (wide && model.page == "list") 820.dp else 580.dp).fillMaxSize()
                                     .testTag("tide.scene:" + model.page).padding(horizontal = 20.dp)
                             ) {
                                 model.recording?.let {
@@ -96,13 +97,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val wide @Composable get() = LocalConfiguration.current.let {
+    it.screenWidthDp >= 560 && it.screenWidthDp > it.screenHeightDp
+}
 private val palette @Composable get() = MaterialTheme.colorScheme
 private val largeButton = Modifier.fillMaxWidth().heightIn(min = 56.dp)
 private fun tag(id: String) = Modifier.testTag("tide.action:$id")
 
 @Composable
 private fun Heading(title: String) {
-    Text(title, Modifier.semantics { heading() }, fontSize = 27.sp, lineHeight = 36.sp,
+    Text(title, Modifier.semantics { heading() }, fontSize = if (wide) 22.sp else 27.sp, lineHeight = if (wide) 30.sp else 36.sp,
         fontWeight = FontWeight.Bold, color = palette.onBackground)
 }
 
@@ -111,43 +115,73 @@ private fun ColumnScope.Tasks(title: String, model: TodoModel, allowRecording: B
     val items = model.list.rows
     val done = items.count { it.done }
     val body = rememberScrollState()
-    Column(
-        Modifier.weight(1f).fillMaxWidth().verticalScroll(body).padding(top = 22.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Image(painterResource(R.drawable.icon), null,
-                Modifier.size(35.dp).clip(RoundedCornerShape(11.dp)))
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.weight(1f)) { Heading(title) }
-            if (allowRecording) StartRecording(start)
-        }
-        Progress(done, items.size)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((id, label) in listOf("all" to "全部", "open" to "待完成", "done" to "已完成")) {
-                val selected = model.filter == id
-                Box(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
-                        .background(if (selected) palette.primaryContainer else palette.background)
-                        .then(tag(id)).selectable(selected, role = Role.Tab) { model.action(id) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) palette.onPrimaryContainer else palette.onSurfaceVariant)
-                }
+    if (wide) {
+        Row(Modifier.weight(1f).fillMaxWidth().verticalScroll(body).padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.weight(0.44f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ListHeading(title, allowRecording, start)
+                Progress(done, items.size)
+                AddTask(model)
+            }
+            Column(Modifier.weight(0.56f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TaskItems(model)
             }
         }
-        val visible = model.visible
-        if (visible.isEmpty()) {
-            EmptyList(model.filter)
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (item in visible) key(item.id) { TaskRow(item, model::action) }
+    } else {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(body).padding(top = 22.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            ListHeading(title, allowRecording, start)
+            Progress(done, items.size)
+            TaskItems(model)
+        }
+        Spacer(Modifier.height(12.dp))
+        AddTask(model)
+        Spacer(Modifier.height(22.dp))
+    }
+}
+
+@Composable
+private fun ListHeading(title: String, allowRecording: Boolean, start: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Image(painterResource(R.drawable.icon), null,
+            Modifier.size(35.dp).clip(RoundedCornerShape(11.dp)))
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f)) { Heading(title) }
+        if (allowRecording) StartRecording(start)
+    }
+}
+
+@Composable
+private fun ColumnScope.TaskItems(model: TodoModel) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((id, label) in listOf("all" to "全部", "open" to "待完成", "done" to "已完成")) {
+            val selected = model.filter == id
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                    .background(if (selected) palette.primaryContainer else palette.background)
+                    .then(tag(id)).selectable(selected, role = Role.Tab) { model.action(id) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) palette.onPrimaryContainer else palette.onSurfaceVariant)
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
+    val visible = model.visible
+    if (visible.isEmpty()) {
+        EmptyList(model.filter)
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (item in visible) key(item.id) { TaskRow(item, model::action) }
+        }
+    }
+}
+
+@Composable
+private fun AddTask(model: TodoModel) {
     Button({ model.action("add") }, largeButton.then(tag("add")), shape = RoundedCornerShape(20.dp)) {
         val tint = LocalContentColor.current
         Canvas(Modifier.size(20.dp)) {
@@ -157,7 +191,6 @@ private fun ColumnScope.Tasks(title: String, model: TodoModel, allowRecording: B
         Spacer(Modifier.width(10.dp))
         Text("新建待办", fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
-    Spacer(Modifier.height(22.dp))
 }
 
 @Composable
@@ -170,11 +203,11 @@ private fun Progress(done: Int, total: Int) {
     val large = LocalDensity.current.fontScale >= 1.3f
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(palette.primaryContainer)) {
         Image(painterResource(R.drawable.harbor), null,
-            Modifier.align(Alignment.BottomEnd).fillMaxWidth(if (large) 0.37f else 0.47f)
+            Modifier.align(Alignment.BottomEnd).fillMaxWidth(if (large) 0.37f else if (wide) 0.42f else 0.47f)
                 .aspectRatio(168f / 146))
         Column(
-            Modifier.fillMaxWidth(if (large) 0.69f else 0.59f).heightIn(min = 140.dp)
-                .padding(start = 20.dp, top = 22.dp, bottom = 24.dp),
+            Modifier.fillMaxWidth(if (large) 0.69f else 0.59f).heightIn(min = if (wide) 100.dp else 140.dp)
+                .padding(start = 20.dp, top = if (wide) 10.dp else 22.dp, bottom = if (wide) 12.dp else 24.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(label, color = palette.onPrimaryContainer, fontSize = 21.sp, lineHeight = 30.sp,
@@ -215,7 +248,7 @@ private fun EmptyList(filter: String) {
         Spacer(Modifier.height(17.dp))
         Text(message, fontSize = 18.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Text(if (filter == "done") "勾选完成的事项后，会显示在这里。" else "点下方按钮，记下你想做的事。",
+        Text(if (filter == "done") "勾选完成的事项后，会显示在这里。" else if (wide) "点「新建待办」，记下你想做的事。" else "点下方按钮，记下你想做的事。",
             style = MaterialTheme.typography.bodyMedium, color = palette.onSurfaceVariant,
             textAlign = TextAlign.Center)
     }
@@ -224,7 +257,7 @@ private fun EmptyList(filter: String) {
 @Composable
 private fun TaskRow(task: Task, act: (String) -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), color = palette.surface) {
-        Row(Modifier.heightIn(min = 70.dp).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = if (wide) 60.dp else 70.dp).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             val ring = if (task.done) palette.secondary else palette.outline
             val tick = palette.surface
             val toggle = "toggle-" + task.id
@@ -247,7 +280,7 @@ private fun TaskRow(task: Task, act: (String) -> Unit) {
             val edit = "edit-" + task.id
             val arrow = palette.outline
             Row(
-                Modifier.weight(1f).heightIn(min = 64.dp).then(tag(edit))
+                Modifier.weight(1f).heightIn(min = if (wide) 56.dp else 64.dp).then(tag(edit))
                     .clickable(role = Role.Button, onClickLabel = "编辑待办") { act(edit) }
                     .padding(start = 4.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -312,14 +345,14 @@ private fun Editor(title: String, model: TodoModel, focus: Boolean) {
 private fun Decision(title: String, model: TodoModel) {
     val confirm = model.page == "confirm"
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 62.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = if (wide) 16.dp else 62.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(palette.errorContainer),
+        if (!wide) Box(Modifier.size(64.dp).clip(CircleShape).background(palette.errorContainer),
             contentAlignment = Alignment.Center) {
             Text("!", fontSize = 32.sp, color = palette.error, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(24.dp))
+        if (!wide) Spacer(Modifier.height(24.dp))
         Heading(title)
         Spacer(Modifier.height(16.dp))
         if (confirm) {
@@ -331,15 +364,25 @@ private fun Decision(title: String, model: TodoModel) {
         }
         Text(if (confirm) "删除后无法恢复。" else "清单未被更改，请重试。",
             color = palette.onSurfaceVariant, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(if (wide) 16.dp else 32.dp))
         val action = if (confirm) "remove" else "retry"
-        Button({ model.action(action) }, largeButton.then(tag(action)),
-            shape = RoundedCornerShape(20.dp),
-            colors = if (confirm) ButtonDefaults.buttonColors(containerColor = palette.error) else ButtonDefaults.buttonColors()) {
-            Text(if (confirm) "确认删除" else "重试", fontSize = 17.sp,
-                color = if (confirm) palette.onError else palette.onPrimary, fontWeight = FontWeight.SemiBold)
+        val submit: @Composable () -> Unit = {
+            Button({ model.action(action) }, largeButton.then(tag(action)),
+                shape = RoundedCornerShape(20.dp),
+                colors = if (confirm) ButtonDefaults.buttonColors(containerColor = palette.error) else ButtonDefaults.buttonColors()) {
+                Text(if (confirm) "确认删除" else "重试", fontSize = 17.sp,
+                    color = if (confirm) palette.onError else palette.onPrimary, fontWeight = FontWeight.SemiBold)
+            }
         }
-        if (confirm) {
+        if (wide && confirm) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                OutlinedButton({ model.action("keep") }, Modifier.weight(1f).heightIn(min = 56.dp).then(tag("keep"))) {
+                    Text("保留待办", fontSize = 16.sp)
+                }
+                Box(Modifier.weight(1f)) { submit() }
+            }
+        } else submit()
+        if (confirm && !wide) {
             Spacer(Modifier.height(10.dp))
             TextButton({ model.action("keep") }, largeButton.then(tag("keep"))) { Text("保留待办", fontSize = 16.sp) }
         }

@@ -11,6 +11,7 @@ enum Command {
   Preview
   Build
   Device
+  Live
   Record
   Doctor
   Help
@@ -103,6 +104,17 @@ impl @help.Command for Command with fn help(self) {
             help="Directory of a successful reference run to compare pixel for pixel.",
           ),
           @help.Arg::option(
+            "orientation",
+            field=Text,
+            default="system",
+            help="Request an orientation only for visible test activities. The runner verifies the window dimensions.",
+            values=[
+              ("system", "Use the device orientation"),
+              ("portrait", "Test a taller window"),
+              ("landscape", "Test a wider window"),
+            ],
+          ),
+          @help.Arg::option(
             "variant",
             field=Text,
             default="system",
@@ -116,6 +128,31 @@ impl @help.Command for Command with fn help(self) {
                 "all", "Install once and compare light, dark and 150% text side by side",
               ),
             ],
+          ),
+        ],
+      )
+    Live =>
+      @help.CommandHelp::new(
+        "live",
+        group=by_the_agent,
+        text=(
+          #|Serve a Compose debug project on 127.0.0.1 for local Moonlight clients. Run device first on an authorized, unlocked Android phone. This checks both installed APKs, starts the fixture runner and publishes a temporary provider registration. Keep the phone unlocked and the app visible.
+          #|
+          #|Prints a JSON line with serving (URL) and provider. The URL opens an interactive viewer. Close stdin or press Ctrl+C to stop. The final line gives stopped and requests. Each session uses test fixtures. Use invented titles and only run on a trusted computer. Other local processes can open a test session while the command runs.
+        ),
+        args=[
+          directory(),
+          @help.Arg::option(
+            "serial",
+            field=Text,
+            default="",
+            help="ADB serial, ANDROID_SERIAL or the only authorized device.",
+          ),
+          @help.Arg::option(
+            "port",
+            field=Whole,
+            default="0",
+            help="Port on 127.0.0.1, or 0 for a free port.",
           ),
         ],
       )
@@ -208,13 +245,24 @@ fn manual() -> @help.Help[Command] {
     text=(
       #|Create small, interactive Android prototypes with a shared scene graph for local replay, launcher preview, Android Views and Jetpack Compose.
       #|
-      #|Every command answers one JSON object on stdout. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
+      #|Commands answer one JSON object on stdout. The live server also announces its address on startup. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
       #|{table:refusal}
       #|
       #|Run `doctor`, then `new Walk`, `check Walk`, `replay Walk` and `build Walk`. Use `device Walk` for an end-to-end test on an authorized Android device. On Omalauncher, `preview Walk` also gives you a tappable draft without installing the APK.
     ),
-    commands=[Doctor, New, Check, Replay, Preview, Build, Device, Record, Help],
+    commands=[
+      Doctor,
+      New,
+      Check,
+      Replay,
+      Preview,
+      Build,
+      Device,
+      Record,
+      Live,
+      Help,
+    ],
   ).table("refusal", @core.Refusal::all())
 }
 

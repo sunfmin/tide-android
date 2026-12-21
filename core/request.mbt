@@ -18,9 +18,11 @@ pub(all) enum Request {
   /// `build`, as `--help` says.
   Build(dir~ : String)
   /// `device`, as `--help` says.
-  Device(dir~ : String, serial~ : String, baseline~ : String, variant~ : String)
+  Device(dir~ : String, serial~ : String, baseline~ : String, orientation~ : String, variant~ : String)
   /// `record`, as `--help` says.
   Record(dir~ : String, mode~ : String, fixture~ : String, take~ : String, name~ : String, serial~ : String)
+  /// `live`, as `--help` says.
+  Live(dir~ : String, serial~ : String, port~ : Int32)
 }
 
 ///|
@@ -35,10 +37,12 @@ pub impl ToJson for Request with fn to_json(self) {
     Replay(dir~) => @help.tagged("replay", [("dir", ToJson::to_json(dir))])
     Preview(dir~) => @help.tagged("preview", [("dir", ToJson::to_json(dir))])
     Build(dir~) => @help.tagged("build", [("dir", ToJson::to_json(dir))])
-    Device(dir~, serial~, baseline~, variant~) =>
-      @help.tagged("device", [("dir", ToJson::to_json(dir)), ("serial", ToJson::to_json(serial)), ("baseline", ToJson::to_json(baseline)), ("variant", ToJson::to_json(variant))])
+    Device(dir~, serial~, baseline~, orientation~, variant~) =>
+      @help.tagged("device", [("dir", ToJson::to_json(dir)), ("serial", ToJson::to_json(serial)), ("baseline", ToJson::to_json(baseline)), ("orientation", ToJson::to_json(orientation)), ("variant", ToJson::to_json(variant))])
     Record(dir~, mode~, fixture~, take~, name~, serial~) =>
       @help.tagged("record", [("dir", ToJson::to_json(dir)), ("mode", ToJson::to_json(mode)), ("fixture", ToJson::to_json(fixture)), ("take", ToJson::to_json(take)), ("name", ToJson::to_json(name)), ("serial", ToJson::to_json(serial))])
+    Live(dir~, serial~, port~) =>
+      @help.tagged("live", [("dir", ToJson::to_json(dir)), ("serial", ToJson::to_json(serial)), ("port", ToJson::to_json(port))])
   }
 }
 
@@ -56,9 +60,11 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("preview", None) => Preview(dir=fields.need("dir"))
     ("build", None) => Build(dir=fields.need("dir"))
     ("device", None) =>
-      Device(dir=fields.need("dir"), serial=fields.or("serial", ""), baseline=fields.or("baseline", ""), variant=fields.or("variant", "system"))
+      Device(dir=fields.need("dir"), serial=fields.or("serial", ""), baseline=fields.or("baseline", ""), orientation=fields.or("orientation", "system"), variant=fields.or("variant", "system"))
     ("record", None) =>
       Record(dir=fields.need("dir"), mode=fields.or("mode", "start"), fixture=fields.or("fixture", "sample"), take=fields.or("take", ""), name=fields.or("name", ""), serial=fields.or("serial", ""))
+    ("live", None) =>
+      Live(dir=fields.need("dir"), serial=fields.or("serial", ""), port=fields.or("port", 0))
     (command, verb) => raise fields.unknown(command, verb)
   }
   fields.end()

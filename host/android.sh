@@ -55,6 +55,11 @@ for tool in "${commands[@]}"; do
 done
 [[ $1 == doctor ]] && exit 0
 [[ -f AndroidManifest.xml ]] || die "Missing AndroidManifest.xml"
+if [[ $1 == live ]]; then
+    device_prepare "$2" "" </dev/null
+    live_prepare
+    exit 0
+fi
 if [[ $1 == record ]]; then
     device_prepare "$2" "" </dev/null
     record_flow "$3" "$4" "$5"
@@ -62,6 +67,8 @@ if [[ $1 == record ]]; then
 fi
 if [[ $1 == device ]]; then
     variant=${7:-system}
+    orientation=${9:-system}
+    case "$orientation" in system|portrait|landscape) ;; *) die "Unknown orientation" ;; esac
     case "$variant" in
         system) ;;
         light|dark|large|all) [[ $ui == compose ]] || die "Display overrides require Compose" ;;
@@ -79,7 +86,11 @@ if [[ $1 == device ]]; then
     jq -e 'type == "array" and length > 0' "$work/spec/scenarios.json" >/dev/null || die "No device scenarios"
     printf '%s\n' "$4" > "$work/testsrc/DeviceRunner.java"
     printf '%s\n' "$5" > "$work/Frames.java"
-    if [[ $ui == compose ]]; then printf '%s\n' "$6" > "$work/testsrc/ComposeRunner.kt"; fi
+    if [[ $ui == compose ]]; then
+        printf '%s\n' "$6" > "$work/testsrc/ComposeRunner.kt"
+        printf '%s\n' "$8" > "$work/testsrc/Live.kt"
+        printf '1\n' > "$work/spec/tide-live-v1"
+    fi
 fi
 # Local debug key only. Never read the user's release key or write a key into the project.
 mkdir -p "$data"

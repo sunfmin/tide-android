@@ -16,3 +16,7 @@ The Compose template uses Material 3 and follows the system appearance. Use `dev
 For a stateful starter use `new Tasks --template todo`. It selects Compose. Model changes with stable integer item IDs, one tap or title input per step, an expected page and optional state assertions. Keep real user data out of the fixtures. Device tests isolate sample, empty and failed-load runs from the local personal list. Use the native editor for Todo. The Omalauncher snapshot is for Walk.
 
 Use `record Tasks` to open a dedicated Todo sample session on an authorized phone. Recording stores entered titles when the user taps 完成. Use invented titles. Select a saved session with `record Tasks --mode list`, then `record Tasks --mode import --take ID --name NAME`. Review the appended scenario and run `replay` before testing with `device`.
+
+For local live review of a Compose starter, run `device`, then `live` with the same serial. Keep the phone unlocked and the test window in front. The loopback URL supports a browser viewer or a local Moonlight client. Use example text. Stop the command by closing stdin when finished. Rebuild with `device` after source edits.
+
+Use `device --orientation portrait` or `--orientation landscape` to test rotation without changing the phone's settings. Keep one baseline for each display direction.

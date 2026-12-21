@@ -68,6 +68,11 @@ pub impl ToJson for Answer with fn to_json(self) {
         "gallery": ToJson::to_json(gallery),
         "frames": ToJson::to_json(frames),
       }
+    Stopped(stopped~, requests~) =>
+      {
+        "stopped": ToJson::to_json(stopped),
+        "requests": ToJson::to_json(requests),
+      }
     Recorded(mode~, app_id~, recordings~, scenario~, steps~) =>
       {
         "mode": ToJson::to_json(mode),
@@ -110,6 +115,9 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
     object.get("report") is Some(String(report)) &&
     object.get("frames") is Some(frames) {
     Tested(report~, gallery~, frames=@json.from_json(frames, path~))
+  } else if object.get("stopped") is Some(String(stopped)) &&
+    object.get("requests") is Some(count) {
+    Stopped(stopped~, requests=@json.from_json(count, path~))
   } else if object.get("mode") is Some(String(mode)) &&
     object.get("applicationId") is Some(String(app_id)) &&
     object.get("recordings") is Some(takes) &&

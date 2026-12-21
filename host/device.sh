@@ -122,7 +122,8 @@ run_device() {
         fi
         rc=0
         timeout "$((60+expected*15))" "${target[@]}" shell am instrument --user "$phone_user" -w -r \
-            -e tide_variant "$display" "$test_pkg/dev.tide.test.$runner" > "$work/wire" || rc=$?
+            -e tide_variant "$display" -e tide_orientation "${orientation:-system}" \
+            "$test_pkg/dev.tide.test.$runner" > "$work/wire" || rc=$?
         finish_run "$output" "$package" "$source" "$expected" "$rc" "$display"
     done
     if [[ $variant == all ]]; then
@@ -140,7 +141,7 @@ combine_runs() {
     local run=$1 baseline=$2
     # List the three versions of each step side by side, even on partial runs.
     jq -s --arg baseline "$baseline" '
-        {package:.[0].package,ui:.[0].ui,variant:"all",passed:all(.passed),
+        {package:.[0].package,ui:.[0].ui,orientation:.[0].orientation,variant:"all",passed:all(.passed),
          error:([.[]|select(.passed==false)|"\(.variant): \(.error)"]|join(" · ")),
          baseline:$baseline,expected:(map(.expected)|add),
          runs:map({variant,passed,expected,frames:(.frames|length),error,
@@ -161,8 +162,9 @@ finish_run() {
     message=$(head -c 1200 "$work/problem")
     if [[ $rc != 0 && -z $message ]]; then message="ADB instrumentation stopped ($rc)"; fi
     jq -n --arg package "$package" --arg baseline "$baseline" --arg message "$message" \
-        --arg ui "$ui" --arg variant "$variant" --slurpfile plan "$work/plan" --slurpfile frames "$work/frames" '
-        {package:$package,ui:$ui,variant:$variant,passed:($message==""),error:$message,baseline:$baseline,
+        --arg ui "$ui" --arg variant "$variant" --arg orientation "${orientation:-system}" \
+        --slurpfile plan "$work/plan" --slurpfile frames "$work/frames" '
+        {package:$package,ui:$ui,variant:$variant,orientation:$orientation,passed:($message==""),error:$message,baseline:$baseline,
          expected:($plan[0]|length),frames:[$frames|to_entries[]|$plan[0][.key]+.value]}
     ' > "$run/report.json"
     gallery "$run" "$work"
@@ -204,6 +206,7 @@ HTML
         (.variant == "all") as $combined |
         "<h1>\($app[0].name|@html) · 真机回放</h1>",
         (if .ui == "compose" then "<p>Jetpack Compose · \($theme|@html)</p>" else empty end),
+        (if .frames[0].width then "<p>\(if .frames[0].width>.frames[0].height then "横屏" else "竖屏" end) · \(.frames[0].width) × \(.frames[0].height)</p>" else empty end),
         "<p>\(if .passed then "<b>通过</b>" else "<strong>未通过</strong>" end)　\(.frames|length) / \(.expected) 张截图　\(.package|@html)</p>",
         (if .baseline != "" then "<p>逐像素对比 · 共 \(([.frames[].differentPixels]|add)//0) 个像素不同</p>" else empty end),
         (.runs[]? | "<p>\($themes[.variant])　\(if .passed then "<b>通过</b>" else "<strong>未通过</strong>" end)　\(.frames) / \(.expected)</p>"),
