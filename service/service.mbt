@@ -139,6 +139,9 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
     Ok(result) => result
     Err(reason) => return @core.Answer::refuse(Mismatch, reason, fix)
   }
+  if request is Device(serial~, baseline~, ..) {
+    return device(dir, serial, baseline)
+  }
   if request is Build(..) {
     if android(dir, "build") is Some(reason) {
       return @core.Answer::refuse(
@@ -175,6 +178,7 @@ pub async fn handle(request : @core.Request) -> @core.Answer {
       | Check(dir~)
       | Replay(dir~)
       | Preview(dir~)
+      | Device(dir~, ..)
       | Build(dir~) => project(request, dir)
     }
   } catch {
@@ -185,4 +189,61 @@ pub async fn handle(request : @core.Request) -> @core.Answer {
         "Check project paths, permissions and host tools",
       )
   }
+}
+
+///|
+async fn device(
+  dir : String,
+  serial : String,
+  baseline : String,
+) -> @core.Answer {
+  let result = @process.run(
+    "bash",
+    [
+      "-c",
+      device_script + "\n" + android_script,
+      "tide-android",
+      "device",
+      serial,
+      baseline,
+      runner_source,
+      frames_source,
+    ],
+    cwd=dir,
+    stdin=Empty,
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code == 3 {
+    let raw = @json.parse(result.stdout_text())
+    if raw is Object(obj) &&
+      obj.get("report") is Some(String(report)) &&
+      obj.get("error") is Some(String(reason)) {
+      return @core.Answer::refuse(
+        DeviceFailure,
+        reason,
+        "Inspect " + dir + "/" + report,
+      )
+    }
+  }
+  if result.exit_code != 0 {
+    let log = result.stderr_text().trim().to_owned()
+    return @core.Answer::refuse(
+      Host,
+      log,
+      "Check adb devices, the APK build and the reported device evidence",
+    )
+  }
+  let answer : @core.Answer = @json.from_json(
+    @json.parse(result.stdout_text(), reject_duplicate_keys=true),
+  )
+  guard answer is Tested(report~, gallery~, frames~) && frames > 0 else {
+    return @core.Answer::refuse(
+      Host,
+      "No device frames",
+      "Inspect the device run",
+    )
+  }
+  Tested(report=dir + "/" + report, gallery=dir + "/" + gallery, frames~)
 }

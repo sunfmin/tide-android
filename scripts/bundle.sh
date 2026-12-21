@@ -11,7 +11,7 @@ literal() {
 }
 {
     printf '///|\nlet starter : Array[(String, String)] = [\n'
-    for file in AndroidManifest.xml assets/app.json scenarios.json src/MainActivity.java \
+    for file in .gitignore AndroidManifest.xml assets/app.json scenarios.json src/MainActivity.java \
             res/drawable/bay.xml res/drawable/icon.xml res/values/styles.xml; do
         printf '  ("%s",\n' "$file"
         literal < "template/$file"
@@ -19,6 +19,12 @@ literal() {
     done
     printf ']\n///|\nlet android_script : String =\n'
     literal < host/android.sh
+    printf '\n///|\nlet device_script : String =\n'
+    literal < host/device.sh
+    printf '\n///|\nlet runner_source : String =\n'
+    literal < host/DeviceRunner.java
+    printf '\n///|\nlet frames_source : String =\n'
+    literal < host/Frames.java
     printf '\n///|\nlet preview_template : String =\n'
     literal < host/preview.owl
     printf '\n///|\nlet artwork : String =\n'

@@ -10,6 +10,7 @@ enum Command {
   Replay
   Preview
   Build
+  Device
   Doctor
   Help
 }
@@ -54,6 +55,33 @@ impl @help.Command for Command with fn help(self) {
       project_command(
         "build", "Replay first, then compile and verify a debug-signed APK in build/app-debug.apk. Requires Bash, JDK 17 and Android SDK (ANDROID_HOME, platform 34 and build-tools 34.0.0, or point TIDE_ANDROID_BUILD_TOOLS to a build-tools directory), or an ARM tools bundle (TIDE_ANDROID_TOOLS). Does not install or publish. Returns APK path and replay results.",
       )
+    Device =>
+      @help.CommandHelp::new(
+        "device",
+        group=by_the_agent,
+        text=(
+          #|Replay, build, install and test this project on one authorized Android device. Replaces the app and its test-only instrumentation APK with adb install -r. The app's task restarts for each scenario. Use a dedicated test package and keep the screen unlocked. No data clearing or interaction outside the app.
+          #|
+          #|Checks the displayed labels and enabled buttons after each touch and captures the app window, including each starting scene. Returns report (JSON), gallery (standalone HTML) and frames. Each run writes a fresh build/device/run.* directory. A failure exits nonzero and keeps available evidence.
+          #|
+          #|Requires the build tools, adb, jq, base64 and timeout. If more than one device is connected, specify --serial or ANDROID_SERIAL. To compare against a reviewed run, pass --baseline with its directory relative to the project or absolute. Comparison requires matching paths, sizes and pixels for all frames.
+        ),
+        args=[
+          directory(),
+          @help.Arg::option(
+            "serial",
+            field=Text,
+            default="",
+            help="ADB device serial. Defaults to ANDROID_SERIAL or the only connected device.",
+          ),
+          @help.Arg::option(
+            "baseline",
+            field=Text,
+            default="",
+            help="Directory of a successful reference run to compare pixel for pixel.",
+          ),
+        ],
+      )
     Doctor =>
       @help.CommandHelp::new(
         "doctor",
@@ -93,9 +121,9 @@ fn manual() -> @help.Help[Command] {
       #|
       #|{table:refusal}
       #|
-      #|Run `doctor`, then `new Walk`, `check Walk`, `replay Walk` and `build Walk`. On Omalauncher, `preview Walk` also gives you a tappable draft without installing the APK.
+      #|Run `doctor`, then `new Walk`, `check Walk`, `replay Walk` and `build Walk`. Use `device Walk` for an end-to-end test on an authorized Android device. On Omalauncher, `preview Walk` also gives you a tappable draft without installing the APK.
     ),
-    commands=[Doctor, New, Check, Replay, Preview, Build, Help],
+    commands=[Doctor, New, Check, Replay, Preview, Build, Device, Help],
   ).table("refusal", @core.Refusal::all())
 }
 

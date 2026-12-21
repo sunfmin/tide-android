@@ -4,6 +4,7 @@ _build/
 # Written by cmd/main's pre-build (scripts/version.sh).
 /cmd/main/version.mbt
 /service/bundle.mbt
+/service/bundle.mbt.*
 *.apk
 *.idsig
 *.p12

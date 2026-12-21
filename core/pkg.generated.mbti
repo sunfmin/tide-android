@@ -21,6 +21,7 @@ pub(all) enum Answer {
   Project(dir~ : String, scenes~ : Int32, scenarios~ : Int32)
   Replayed(paths~ : FixedArray[Trace])
   Built(apk~ : String, paths~ : FixedArray[Trace])
+  Tested(report~ : String, gallery~ : String, frames~ : Int32)
   Previewed(owl~ : String, report~ : String)
   Refused(error~ : String, faults~ : FixedArray[Fault])
 }
@@ -59,6 +60,7 @@ pub(all) enum Refusal {
   Usage
   Invalid
   Mismatch
+  DeviceFailure
   Host
 }
 pub fn Refusal::all() -> Array[Self]
@@ -75,6 +77,7 @@ pub(all) enum Request {
   Replay(dir~ : String)
   Preview(dir~ : String)
   Build(dir~ : String)
+  Device(dir~ : String, serial~ : String, baseline~ : String)
 }
 pub impl @json.FromJson for Request
 pub impl @json.ToJson for Request

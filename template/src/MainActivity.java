@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
         current = id;
         JSONObject scene = app.optJSONObject("scenes").optJSONObject(id);
         ScrollView page = new ScrollView(this);
+        page.setTag("tide.scene:" + id);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         int margin = Math.max(dp(22), (getResources().getDisplayMetrics().widthPixels - dp(520)) / 2);

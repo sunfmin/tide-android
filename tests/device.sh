@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Local tests only. No phone, package installs or Android SDK required.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repo=$PWD
+source host/device.sh
+sandbox=$(mktemp -d "${TMPDIR:-/tmp}/tide-android.device.XXXXXXXX")
+trap 'rm -rf "$sandbox"' EXIT
+die() { printf '%s\n' "$*" >&2; exit 1; }
+fail() { echo "Expected failure: $*" >&2; exit 1; }
+cd "$sandbox"
+mkdir snapshot reference result assets partial
+cp "$repo/template/assets/app.json" assets/
+javac -encoding UTF-8 -d . "$repo/host/Frames.java"
+read_frames() { java -Djava.awt.headless=true -cp . Frames "$@"; }
+# Deliberately split one PNG across several Binder-sized messages.
+{
+    base64 < "$repo/docs/preview.png" | tr -d '\n' | fold -w 16000 | awk '{print "INSTRUMENTATION_STATUS: tide_png=" $0}'
+    echo 'INSTRUMENTATION_STATUS: tide_frame=1'
+    echo 'INSTRUMENTATION_RESULT: tide_pass=1'
+    echo 'INSTRUMENTATION_CODE: -1'
+} > wire
+read_frames reference '' 1 < wire > first
+cmp reference/001.png "$repo/docs/preview.png"
+read_frames snapshot reference 1 < wire | jq -e '.differentPixels == 0 and .blank == false' >/dev/null
+# Change a single pixel to test exact comparison without an Android install.
+cat > Change.java <<'JAVA'
+import javax.imageio.ImageIO;
+import java.io.File;
+class Change {
+    public static void main(String[] args) throws Exception {
+        File file = new File(args[0]);
+        var image = ImageIO.read(file);
+        image.setRGB(30, 50, image.getRGB(30, 50) ^ 1);
+        ImageIO.write(image,"png",file);
+    }
+}
+JAVA
+java -Djava.awt.headless=true Change.java reference/001.png
+if read_frames result reference 1 <wire > changed 2> problem; then fail "changed pixel"; fi
+jq -e '.differentPixels == 1' changed >/dev/null
+grep -q '001.png: 1 pixel differs' problem
+if read_frames partial '' 2 <wire > partial.log 2>problem; then fail "truncated run"; fi
+grep -q 'Incomplete test result' problem
+if read_frames result '' 1 <<< 'INSTRUMENTATION_RESULT: tide_error=case step 2: wrong scene' 2>problem; then fail "UI error"; fi
+grep -q 'case step 2' problem
+if read_frames result '' 1 <<< 'INSTRUMENTATION_STATUS: tide_frame=1' 2>problem; then fail "empty frame"; fi
+grep -q 'Invalid PNG' problem
+jq -s '{package:"org.example.demo",expected:1,passed:false,error:"<script>boom</script>",baseline:"reference",
+  frames:[.[0]+{scenario:"<case>",caseIndex:0,scene:"home",tap:null,step:0}]}' changed >result/report.json
+gallery result .
+grep -q 'data:image/png;base64,iVBOR' result/index.html
+grep -q '&lt;case&gt;' result/index.html
+grep -q '&lt;script&gt;' result/index.html
+grep -q 'Δ 1 px' result/index.html
+# Only the explicitly selected serial may receive a command, and never use an offline target.
+cat > adb <<'STUB'
+#!/bin/sh
+case "$*" in
+    devices) printf 'List of devices attached\nfirst device\nsecond device\nthird offline\n' ;;
+    '-s second shell am get-current-user') echo 0 ;;
+    *) echo "Unexpected command $*" >&2; exit 99 ;;
+esac
+STUB
+chmod +x adb
+export PATH="$PWD:$PATH"
+unset ANDROID_SERIAL
+if (device_prepare "" "") 2>problem; then fail "ambiguous target"; fi
+grep -q 'Multiple devices' problem
+if (device_prepare third "") 2>problem; then fail "offline target"; fi
+grep -q 'unavailable' problem
+device_prepare second ""
+[[ ${target[*]} == "adb -s second" && $phone_user == 0 ]]
+echo 'Device selection, frame transport, pixel comparison and offline gallery passed.'

@@ -1,0 +1,130 @@
+# Loaded ahead of android.sh for the device command. Reserve stdout for its result.
+device_prepare() {
+    local serial=${1:-${ANDROID_SERIAL:-}} baseline=$2 devices
+    for tool in adb jq timeout base64; do
+        command -v "$tool" >/dev/null || die "Missing $tool"
+    done
+    devices=$(timeout 15 adb devices)
+    if [[ -z $serial ]]; then
+        serial=$(awk '$2=="device" {print $1}' <<< "$devices")
+        [[ -n $serial ]] || die "No authorized device. Check adb devices."
+        [[ $serial != *$'\n'* ]] || die "Multiple devices. Select one with --serial."
+    fi
+    awk -v s="$serial" '$1==s && $2=="device" {found=1} END {exit !found}' <<< "$devices" ||
+        die "Selected device is unavailable or unauthorized. Check adb devices."
+    target=(adb -s "$serial")
+    phone_user=$(timeout 10 "${target[@]}" shell am get-current-user | tr -d '\r')
+    [[ $phone_user =~ ^[0-9]+$ ]] || die "Cannot determine active Android user"
+    if [[ -n $baseline ]]; then
+        [[ -f $baseline/report.json ]] || die "Missing baseline report.json"
+        jq -e '.passed == true' "$baseline/report.json" >/dev/null || die "Baseline must be a passing run"
+    fi
+}
+
+device_test() {
+    local baseline=$1 runner=$2 frames=$3 package test_pkg run expected rc message
+    local apk=build/app-debug.apk
+    package=$(aapt2 dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+    [[ $package =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]] || die "Invalid project application ID"
+    test_pkg=$package.tidetest
+    mkdir "$work/test" "$work/spec"
+    cp scenarios.json "$work/spec/scenarios.json"
+    printf '%s\n' "$runner" > "$work/DeviceRunner.java"
+    printf '%s\n' "$frames" > "$work/Frames.java"
+    cat > "$work/AndroidManifest.xml" <<MANIFEST
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$test_pkg">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+  <application android:label="Tide UI Test" android:testOnly="true" android:allowBackup="false"/>
+  <instrumentation android:name="dev.tide.test.DeviceRunner" android:targetPackage="$package"/>
+</manifest>
+MANIFEST
+    aapt2 link -I "$android" --manifest "$work/AndroidManifest.xml" -A "$work/spec" -o "$work/test/base.apk"
+    mkdir "$work/test/classes"
+    javac -encoding UTF-8 -proc:none -bootclasspath "$android" -source 8 -target 8 \
+        -d "$work/test/classes" "$work/DeviceRunner.java"
+    pack_apk "$work/test" build/tide-test.apk
+    javac -encoding UTF-8 -proc:none -d "$work" "$work/Frames.java"
+    jq -n --slurpfile cases "$work/spec/scenarios.json" --slurpfile app assets/app.json '
+        [$cases[0] | to_entries[] | .key as $index | .value as $case |
+         ([{expect:$app[0].start,tap:null}] + $case.steps) | to_entries[] |
+         {scenario:$case.name,caseIndex:$index,step:.key,tap:.value.tap,scene:.value.expect}]
+    ' > "$work/plan"
+    expected=$(jq length "$work/plan")
+    if [[ -n $baseline ]]; then
+        jq -e --arg package "$package" --slurpfile plan "$work/plan" '
+            .package == $package and ([.frames[]|{scenario,caseIndex,step,tap,scene}] == $plan[0])
+        ' "$baseline/report.json" >/dev/null || die "Baseline package or scenario paths differ"
+    fi
+    [[ ! -L build/device ]] || die "Refusing symlink build/device"
+    mkdir -p build/device
+    for path in "$apk" build/tide-test.apk; do
+        local opts=(-r --user "$phone_user")
+        if [[ $path == build/tide-test.apk ]]; then opts+=(-t); fi
+        timeout 180 "${target[@]}" install "${opts[@]}" "$path" >&2 || die "Failed to install $path"
+    done
+    run=$(mktemp -d build/device/run.XXXXXXXX)
+    rc=0
+    timeout "$((60+expected*15))" "${target[@]}" shell am instrument --user "$phone_user" -w -r \
+        "$test_pkg/dev.tide.test.DeviceRunner" > "$work/wire" || rc=$?
+    if ! java -Djava.awt.headless=true -cp "$work" Frames "$run" "$baseline" "$expected" \
+        < "$work/wire" > "$work/frames" 2> "$work/problem"; then
+        rc=1
+    fi
+    message=$(head -c 1200 "$work/problem")
+    if [[ $rc != 0 && -z $message ]]; then message="ADB instrumentation stopped ($rc)"; fi
+    jq -n --arg package "$package" --arg baseline "$baseline" --arg message "$message" \
+        --slurpfile plan "$work/plan" --slurpfile frames "$work/frames" '
+        {package:$package,passed:($message==""),error:$message,baseline:$baseline,
+         expected:($plan[0]|length),frames:[$frames|to_entries[]|$plan[0][.key]+.value]}
+    ' > "$run/report.json"
+    gallery "$run" "$work"
+    if [[ $rc != 0 ]]; then
+        jq -cn --arg report "$run/report.json" --arg error "$message" '{report:$report,error:$error}'
+        exit 3
+    fi
+    jq -cn --arg report "$run/report.json" --arg gallery "$run/index.html" --argjson frames "$expected" \
+        '{report:$report,gallery:$gallery,frames:$frames}'
+}
+
+# Keep the gallery portable. Android content URIs cannot always open sibling PNGs.
+gallery() {
+    local run=$1 tmp=$2 image
+    : > "$tmp/encoded"
+    while IFS= read -r image; do
+        base64 < "$run/$image" | tr -d '\n' >> "$tmp/encoded"
+        printf '\n' >> "$tmp/encoded"
+    done < <(jq -r '.frames[].png' "$run/report.json")
+    cat > "$run/index.html" <<'HTML'
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>Tide Android · 真机回放</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;margin:0 auto;max-width:1280px;padding:28px 5%;background:#f3f6f4;color:#183c36}
+header{border-bottom:1px solid #c9d8d3;padding-bottom:20px}small{font:600 13px monospace;color:#326d62}
+h1,h2,p{margin:.35em 0;overflow-wrap:anywhere}h1{font-size:clamp(25px,4vw,36px)}h2{font-size:20px;margin-top:32px}
+b{color:#066957}strong{color:#ac3719}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:18px;margin-top:14px}
+figure{margin:0;max-width:340px;position:relative}figcaption{margin:8px 0;overflow-wrap:anywhere;font-size:14px}
+img{display:block;width:100%;border-radius:14px;box-shadow:0 1px 6px #1d393523;cursor:zoom-in}
+input{position:absolute;opacity:0}input:focus-visible+img{outline:3px solid teal}
+input:checked+img{position:fixed;inset:0;z-index:2;margin:auto;height:100dvh;object-fit:contain;background:#0d2523ed;cursor:zoom-out;border-radius:0}
+</style>
+<header><small>TIDE ANDROID &nbsp; / &nbsp; DEVICE</small>
+HTML
+    jq -r --slurpfile app assets/app.json --rawfile images "$tmp/encoded" '
+        ($images|split("\n")) as $png |
+        "<h1>\($app[0].name|@html) · 真机回放</h1>",
+        "<p>\(if .passed then "<b>通过</b>" else "<strong>未通过</strong>" end)　\(.frames|length) / \(.expected) 张截图　\(.package|@html)</p>",
+        (if .baseline != "" then "<p>逐像素对比 · 共 \(([.frames[].differentPixels]|add)//0) 个像素不同</p>" else empty end),
+        "<strong>\(.error|@html)</strong></header>",
+        (.frames | to_entries | group_by(.value.caseIndex)[] |
+         "<h2>\(.[0].value.scenario|@html)</h2><section>",
+         (.[] | .key as $i | .value |
+          "<figure><label><input type=\"checkbox\" aria-label=\"缩放截图 \($i+1)\"><img loading=\"lazy\" alt=\"\(.scene|@html)\" src=\"data:image/png;base64,\($png[$i])\"></label>",
+          "<figcaption><small>\(.step) · \((.tap // "START")|@html) → \(.scene|@html)</small><br>\($app[0].scenes[.scene].title|@html)",
+          (if .differentPixels>0 then "<strong> Δ \(.differentPixels) px</strong>" else empty end),
+          "</figcaption></figure>"),
+         "</section>"),
+        "</html>"
+    ' "$run/report.json" >> "$run/index.html"
+}

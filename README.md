@@ -1,6 +1,6 @@
 # tide-android
 
-Build small Android prototypes from a scene graph. A MoonBit CLI generates a Java project, checks its navigation, replays scenarios offline and builds a debug APK. Inspired by [tide-xcode](https://github.com/sunfmin/tide-xcode).
+Build small Android prototypes from a scene graph. A MoonBit CLI generates a Java project, checks its navigation, replays scenarios offline and runs native UI tests with screenshot comparison. Inspired by [tide-xcode](https://github.com/sunfmin/tide-xcode).
 
 用一份场景文件描述界面和按钮跳转。示例「山海一日」可以选择海岸线或山林线，查看详情，确认或重选。命令行可以离线验证这些流程，Omalauncher 可以直接预览，独立 APK 使用 Android 原生 Views。
 
@@ -35,9 +35,28 @@ The SDK build path uses Bash, JDK 17, `ANDROID_HOME`, platform 34 and build-tool
 
 The local debug key is created in `$XDG_DATA_HOME/tide-android/debug.p12` (default `~/.local/share/tide-android/debug.p12`). Use it for development only.
 
+## Test on a device
+
+`tide-android device Walk` 会重新构建并安装应用及独立的测试 APK，按场景执行点击，检查页面、文字和按钮，再为每一步生成截图。返回的 `gallery` 是可独立打开的离线 HTML。首次查看并认可截图后，可将那次运行目录作为 `--baseline`，对比下一版。
+
+Connect an authorized, unlocked Android 8+ device. Use a dedicated app ID. The command uses the build toolchain above plus `adb`, `jq`, `base64` and `timeout`. Specify `--serial` or `ANDROID_SERIAL` if several devices are available.
+
+```sh
+adb devices -l
+tide-android device Walk > run.json
+jq -r .gallery run.json
+# Review the gallery, then compare on the same device with the same display settings.
+baseline=$(dirname "$(jq -r .report run.json)")
+tide-android device Walk --baseline "$PWD/$baseline"
+```
+
+Offline replay must pass first. The command replaces the app and a test-only APK named `<app ID>.tidetest` with the same local debug signature, for the active user. Both remain installed. Each scenario restarts the app's task without clearing stored data. The [runner](host/DeviceRunner.java) sends touch events inside the activity, checks the scene tag, text and enabled buttons, and uses PixelCopy on that window's content area. The normal APK contains no instrumentation. Earlier starter projects without scene tags require distinct titles. For duplicate titles, set `page.setTag("tide.scene:" + id)` in `show`, as in the current template.
+
+A successful run returns paths to `report.json` and a self-contained `index.html`, plus the frame count. A fresh directory under `Walk/build/device/` contains one PNG per starting screen and per step. The starter covers five screens in three scenarios with ten taps and thirteen captures. The report lists **expected** destinations alongside each image. A missing frame, incorrect UI, blank image or any pixel difference fails the command. For a failed run, open the report named in `faults[0].fix` and its sibling gallery. The reference directory must be a previous passing run with the same app ID and paths. Baselines are never updated automatically.
+
 ## Scope and tests
 
-The first version handles fixed screens and explicit button transitions. Replay checks the graph in memory. It cannot detect rendering issues or changes made only to native event handlers. There is no Gradle, Compose, remote driver or store publishing step.
+The first version handles fixed screens and explicit button transitions. Replay checks the graph in memory. It cannot detect rendering issues or changes made only to native event handlers. Use `device` to test those handlers and compare static screens. Animated or changing content can introduce pixel differences. There is no Gradle, Compose, remote driver or store publishing step.
 
 ```sh
 moon fmt --check
@@ -45,6 +64,7 @@ moon check --deny-warn --target native
 moon prove
 moon test --target native
 tests/smoke.sh "$(command -v tide-android)"  # append --apk for the local build test
+tests/device.sh  # JDK 17 on PATH, jq, base64 and timeout. No phone required.
 ```
 
 The CLI follows the [tide-cli](https://github.com/sunfmin/tide-cli) command structure. Use `tide-android --help` for the command index and `tide-android <command> --help` for details. Commands return JSON, including structured errors. [Agent instructions](skills/tide-android/SKILL.md) describe the workflow.

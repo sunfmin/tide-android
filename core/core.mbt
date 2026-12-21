@@ -18,13 +18,14 @@ pub(all) enum Refusal {
   Usage
   Invalid
   Mismatch
+  DeviceFailure
   Host
 }
 
 ///|
 /// Every refusal, in the order the manual lists them.
 pub fn Refusal::all() -> Array[Refusal] {
-  [Usage, Invalid, Mismatch, Host]
+  [Usage, Invalid, Mismatch, DeviceFailure, Host]
 }
 
 ///|
@@ -33,6 +34,7 @@ pub impl @help.Table for Refusal with fn code(self) {
     Usage => "usage"
     Invalid => "invalid_project"
     Mismatch => "replay_failed"
+    DeviceFailure => "device_failed"
     Host => "host_error"
   }
 }
@@ -43,6 +45,8 @@ pub impl @help.Table for Refusal with fn help(self) {
     Invalid => "Project data is missing or invalid."
     Mismatch =>
       "A scenario cannot take the specified action or reaches an unexpected scene."
+    DeviceFailure =>
+      "The native UI test or screenshot comparison failed. Inspect the saved report."
     Host => "Check filesystem permissions and the required host tools."
     Usage =>
       "The arguments do not parse: the message names what is wrong, and the command's `--help` says what it takes."
@@ -69,6 +73,7 @@ pub(all) enum Answer {
   Project(dir~ : String, scenes~ : Int32, scenarios~ : Int32)
   Replayed(paths~ : FixedArray[Trace])
   Built(apk~ : String, paths~ : FixedArray[Trace])
+  Tested(report~ : String, gallery~ : String, frames~ : Int32)
   Previewed(owl~ : String, report~ : String)
   /// A refusal, naming every fault at once.
   Refused(error~ : String, faults~ : FixedArray[Fault])

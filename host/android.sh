@@ -31,6 +31,7 @@ for tool in javac java keytool jar aapt aapt2 zipalign apksigner; do
 done
 if [[ $dex == d8 ]]; then command -v d8 >/dev/null || die "Missing d8"; fi
 [[ $1 == doctor ]] && exit 0
+if [[ $1 == device ]]; then device_prepare "$2" "$3"; fi
 
 [[ -f AndroidManifest.xml && -f src/MainActivity.java ]] || die "Missing AndroidManifest.xml or src/MainActivity.java"
 [[ ! -L build ]] || die "Refusing symlink build/"
@@ -43,16 +44,6 @@ aapt2 link -I "$android" --manifest AndroidManifest.xml --custom-package dev.tid
     --java "$work/gen" -A assets -o "$work/base.apk" "$work/res.zip"
 javac -proc:none -encoding UTF-8 -bootclasspath "$android" -source 8 -target 8 \
     -d "$work/classes" "$work/gen/dev/tide/walk/R.java" src/*.java
-if [[ $dex == dx ]]; then
-    java -cp "$tools/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=26 \
-        --output="$work/classes.dex" "$work/classes"
-else
-    jar cf "$work/code.jar" -C "$work/classes" .
-    d8 --min-api 26 --lib "$android" --output "$work" "$work/code.jar"
-fi
-(cd "$work" && aapt add base.apk classes.dex)
-zipalign -f 4 "$work/base.apk" "$work/aligned.apk"
-
 # Local debug key only. Never read the user's release key or write a key into the project.
 mkdir -p "$data"
 key="$data/debug.p12"
@@ -61,8 +52,23 @@ if [[ ! -f $key ]]; then
         -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
         -dname 'CN=Android Debug,O=Android,C=US' -noprompt
 fi
-apksigner sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android \
-    --out "$work/debug.apk" "$work/aligned.apk"
-apksigner verify "$work/debug.apk"
-zipalign -c 4 "$work/debug.apk"
-mv -f "$work/debug.apk" build/app-debug.apk
+
+pack_apk() {
+    local stage=$1
+    if [[ $dex == dx ]]; then
+        java -cp "$tools/dx.jar" com.android.dx.command.Main --dex --min-sdk-version=26 \
+            --output="$stage/classes.dex" "$stage/classes"
+    else
+        jar cf "$stage/code.jar" -C "$stage/classes" .
+        d8 --min-api 26 --lib "$android" --output "$stage" "$stage/code.jar"
+    fi
+    (cd "$stage" && aapt add base.apk classes.dex) >&2
+    zipalign -f 4 "$stage/base.apk" "$stage/aligned.apk"
+    apksigner sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android \
+        --out "$stage/debug.apk" "$stage/aligned.apk"
+    apksigner verify "$stage/debug.apk"
+    zipalign -c 4 "$stage/debug.apk"
+    mv -f "$stage/debug.apk" "$2"
+}
+pack_apk "$work" build/app-debug.apk
+if [[ $1 == device ]]; then device_test "$3" "$4" "$5"; fi

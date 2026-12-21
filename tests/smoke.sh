@@ -25,6 +25,8 @@ cp "$project/scenarios.json" "$work/good.json"
 sed 's/"expect": "bysea"/"expect": "byhill"/' "$work/good.json" > "$project/scenarios.json"
 refuse 'coast-round-trip step 2: coast.choose expected byhill, got bysea' replay "$project"
 refuse 'replay_failed' build "$project"
+refuse 'replay_failed' device "$project" --serial nonexistent
+refuse 'replay_failed' device "$project" --baseline missing
 test ! -e "$project/build/app-debug.apk"
 printf '[{"name":"a","name":"b","steps":[]}]\n' > "$project/scenarios.json"
 refuse 'invalid_project' check "$project"

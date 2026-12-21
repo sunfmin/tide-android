@@ -55,7 +55,7 @@ async test "doctor answers its findings, exit 0" {
 async test "--version names the binary and its stamped version" {
   let (code, out, err) = run(["--version"])
   assert_eq((code, err), (0, ""))
-  assert_true(out.has_prefix("\{@core.binary} 0.1.0"), msg=out)
+  assert_true(out.has_prefix("\{@core.binary} 0.2.0"), msg=out)
 }
 
 ///|
@@ -126,4 +126,39 @@ async test "core/request.mbt is what the manual generates" {
     committed == generated,
     msg="\{request_path} is not what the manual generates: run `\{rewrite}`",
   )
+}
+
+///|
+test "device options are optional and survive request JSON" {
+  let request = @core.Request::Device(
+    dir="Two words",
+    serial="host:1234",
+    baseline="results/first",
+  )
+  let decoded : @core.Request = @json.from_json(ToJson::to_json(request))
+  assert_eq(decoded, request)
+  let empty : @core.Request = @json.from_json({
+    "command": "device",
+    "dir": "Walk",
+  })
+  assert_eq(empty, @core.Request::Device(dir="Walk", serial="", baseline=""))
+}
+
+///|
+test "device answers include both reports, frame count and a distinct mismatch code" {
+  let result = @core.Answer::Tested(
+    report="test/report.json",
+    gallery="test/index.html",
+    frames=13,
+  )
+  let decoded : @core.Answer = @json.from_json(ToJson::to_json(result))
+  assert_eq(decoded, result)
+  assert_eq(result.exit_code().get(), 0)
+  let failure = @core.Answer::refuse(
+    DeviceFailure,
+    "unexpected page",
+    "inspect the report",
+  )
+  assert_eq(failure.exit_code().get(), 1)
+  assert_true(ToJson::to_json(failure).stringify().contains("device_failed"))
 }

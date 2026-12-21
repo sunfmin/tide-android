@@ -62,6 +62,12 @@ pub impl ToJson for Answer with fn to_json(self) {
     Replayed(paths~) => { "paths": ToJson::to_json(paths) }
     Built(apk~, paths~) =>
       { "apk": ToJson::to_json(apk), "paths": ToJson::to_json(paths) }
+    Tested(report~, gallery~, frames~) =>
+      {
+        "report": ToJson::to_json(report),
+        "gallery": ToJson::to_json(gallery),
+        "frames": ToJson::to_json(frames),
+      }
     Previewed(owl~, report~) =>
       { "owl": ToJson::to_json(owl), "report": ToJson::to_json(report) }
     Refused(error~, faults~) =>
@@ -92,6 +98,10 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
       scenes=@json.from_json(s, path~),
       scenarios=@json.from_json(t, path~),
     )
+  } else if object.get("gallery") is Some(String(gallery)) &&
+    object.get("report") is Some(String(report)) &&
+    object.get("frames") is Some(frames) {
+    Tested(report~, gallery~, frames=@json.from_json(frames, path~))
   } else if object.get("owl") is Some(String(owl)) &&
     object.get("report") is Some(String(report)) {
     Previewed(owl~, report~)
