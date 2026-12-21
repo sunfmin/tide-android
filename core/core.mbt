@@ -74,6 +74,13 @@ pub(all) enum Answer {
   Replayed(paths~ : FixedArray[Trace])
   Built(apk~ : String, paths~ : FixedArray[Trace])
   Tested(report~ : String, gallery~ : String, frames~ : Int32)
+  Recorded(
+    mode~ : String,
+    app_id~ : String,
+    recordings~ : FixedArray[String],
+    scenario~ : String,
+    steps~ : Int32,
+  )
   Previewed(owl~ : String, report~ : String)
   /// A refusal, naming every fault at once.
   Refused(error~ : String, faults~ : FixedArray[Fault])

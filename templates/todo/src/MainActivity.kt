@@ -1,5 +1,6 @@
 package dev.tide.todo
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -41,10 +42,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = assets.open("app.json").bufferedReader().use { JSONObject(it.readText()) }
-        val fixture = if (BuildConfig.DEBUG) intent.getStringExtra("dev.tide.test.FIXTURE") else null
+        val recording = BuildConfig.DEBUG && intent.getBooleanExtra("dev.tide.test.RECORD", false)
+        val fixture = if (BuildConfig.DEBUG) {
+            intent.getStringExtra("dev.tide.test.FIXTURE")?.takeIf { it in listOf("sample", "empty", "loadError") }
+                ?: if (recording) "sample" else null
+        } else null
         val variant = if (BuildConfig.DEBUG) intent.getStringExtra("dev.tide.test.VARIANT") else null
+        val testing = BuildConfig.DEBUG && intent.getBooleanExtra("dev.tide.test.DRIVEN", false)
         val store = if (fixture != null) FixtureStore(app, fixture, savedInstanceState) else PersonalStore(this)
-        model = TodoModel(store, savedInstanceState)
+        model = TodoModel(store, savedInstanceState,
+            if (recording) Recording(requireNotNull(fixture), savedInstanceState) else null)
         setContent {
             TodoTheme(window, variant) {
                 BackHandler(model.page in listOf("create", "edit", "confirm")) {
@@ -64,9 +71,15 @@ class MainActivity : ComponentActivity() {
                                 Modifier.widthIn(max = 580.dp).fillMaxSize()
                                     .testTag("tide.scene:" + model.page).padding(horizontal = 20.dp)
                             ) {
+                                model.recording?.let {
+                                    RecordingBar(it, model.page == "list" || model.page == "error", ::finish)
+                                }
                                 when (model.page) {
-                                    "list" -> Tasks(title, model)
-                                    "edit", "create" -> Editor(title, model, focus = fixture == null)
+                                    "list" -> Tasks(title, model, BuildConfig.DEBUG && fixture == null) {
+                                        startActivity(Intent(this@MainActivity, MainActivity::class.java)
+                                            .putExtra("dev.tide.test.RECORD", true))
+                                    }
+                                    "edit", "create" -> Editor(title, model, focus = fixture == null || (recording && !testing))
                                     "confirm", "error" -> Decision(title, model)
                                 }
                             }
@@ -94,7 +107,7 @@ private fun Heading(title: String) {
 }
 
 @Composable
-private fun ColumnScope.Tasks(title: String, model: TodoModel) {
+private fun ColumnScope.Tasks(title: String, model: TodoModel, allowRecording: Boolean, start: () -> Unit) {
     val items = model.list.rows
     val done = items.count { it.done }
     val body = rememberScrollState()
@@ -102,11 +115,12 @@ private fun ColumnScope.Tasks(title: String, model: TodoModel) {
         Modifier.weight(1f).fillMaxWidth().verticalScroll(body).padding(top = 22.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Image(painterResource(R.drawable.icon), null,
                 Modifier.size(35.dp).clip(RoundedCornerShape(11.dp)))
             Spacer(Modifier.width(12.dp))
-            Heading(title)
+            Box(Modifier.weight(1f)) { Heading(title) }
+            if (allowRecording) StartRecording(start)
         }
         Progress(done, items.size)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -41,10 +41,17 @@ todo="$work/My tasks"
 grep -q "applicationId 'org.example.tasks'" "$todo/build.gradle"
 grep -q "namespace 'dev.tide.todo'" "$todo/build.gradle"
 test -f "$todo/src/TodoModel.kt"
+test -f "$todo/src/Recording.kt"
 test -f "$todo/test/TodoRunner.kt"
 test ! -e "$todo/src/MainActivity.java"
 "$cli" check "$todo" | grep -F '"scenarios":7'
 "$cli" replay "$todo" | grep -F '["error","list"]'
+refuse 'requires a Todo project' record "$compose"
+refuse 'requires a Todo project' record "$project"
+refuse 'usage' record "$todo" --mode other
+refuse 'usage' record "$todo" --name recording
+refuse 'usage' record "$todo" --mode list --fixture empty
+refuse 'usage' record "$todo" --mode import --name '    '
 refuse 'requires Compose' new "$work/unsupported" --template todo --ui views
 test ! -e "$work/unsupported"
 cp "$todo/scenarios.json" "$work/tasks.json"

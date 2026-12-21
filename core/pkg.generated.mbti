@@ -22,6 +22,7 @@ pub(all) enum Answer {
   Replayed(paths~ : FixedArray[Trace])
   Built(apk~ : String, paths~ : FixedArray[Trace])
   Tested(report~ : String, gallery~ : String, frames~ : Int32)
+  Recorded(mode~ : String, app_id~ : String, recordings~ : FixedArray[String], scenario~ : String, steps~ : Int32)
   Previewed(owl~ : String, report~ : String)
   Refused(error~ : String, faults~ : FixedArray[Fault])
 }
@@ -78,6 +79,7 @@ pub(all) enum Request {
   Preview(dir~ : String)
   Build(dir~ : String)
   Device(dir~ : String, serial~ : String, baseline~ : String, variant~ : String)
+  Record(dir~ : String, mode~ : String, fixture~ : String, take~ : String, name~ : String, serial~ : String)
 }
 pub impl @json.FromJson for Request
 pub impl @json.ToJson for Request

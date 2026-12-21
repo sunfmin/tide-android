@@ -55,6 +55,11 @@ for tool in "${commands[@]}"; do
 done
 [[ $1 == doctor ]] && exit 0
 [[ -f AndroidManifest.xml ]] || die "Missing AndroidManifest.xml"
+if [[ $1 == record ]]; then
+    device_prepare "$2" "" </dev/null
+    record_flow "$3" "$4" "$5"
+    exit 0
+fi
 if [[ $1 == device ]]; then
     variant=${7:-system}
     case "$variant" in

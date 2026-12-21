@@ -42,6 +42,16 @@ This template selects Compose automatically and uses `local.tide.todo` by defaul
 
 The [fixture file](templates/todo/assets/app.json) supplies independent test data. Each [scenario](templates/todo/scenarios.json) begins with the sample list, an empty list or a simulated load error. The MoonBit [model](graph/todo.mbt) predicts the UI after every action. Instrumentation then sets text using Compose semantics, dispatches touches within the activity, and checks the visible order, titles, completion state, progress, active filter, editor text, save button and deletion target. The seven starter scenarios capture 30 frames. [Read the Todo test format](docs/todo.md).
 
+### Record and replay
+
+调试版首页点「录制」进入示例清单，操作后点录制栏的「完成」。命令行会把这次操作转成可编辑的测试，先离线校验，再追加到 `scenarios.json`。录制会保存输入的标题，请使用示例文字。[查看录制步骤与隐私说明](docs/todo.md#record-a-scenario-on-the-phone)。
+
+```sh
+tide-android record todo-tide-android --mode list
+tide-android record todo-tide-android --mode import --name add-task
+tide-android device todo-tide-android
+```
+
 ## Kotlin, Jetpack Compose and Material 3
 
 <img src="docs/compose.png" width="900" alt="The same Android home screen in light mode, dark mode and at 150 percent font scale">
@@ -124,6 +134,7 @@ moon prove
 moon test --target native
 tests/smoke.sh "$(command -v tide-android)"  # add --apk for Views or --compose-apk for both builds
 tests/device.sh  # JDK 17 on PATH, jq, base64 and timeout. No phone required.
+tests/record.sh "$(command -v tide-android)"  # simulated phone and isolated recording files
 ```
 
 For an opt-in hardware regression, `tests/compose-device.sh` takes the CLI path, a new directory, a dedicated app ID and an authorized device serial. It creates a long-text fixture, installs the app and its instrumentation APK, and exercises the offscreen buttons at 150% font scale. Both APKs stay installed. Keep this ID separate from your regular app.

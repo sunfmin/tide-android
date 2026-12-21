@@ -159,7 +159,7 @@ public class DeviceRunner extends Instrumentation {
         return new float[]{origin[0] + visible.centerX(), origin[1] + visible.centerY()};
     }
 
-    private void tap(final String id) throws Exception {
+    protected final void tap(final String id) throws Exception {
         ui(new Callable<Void>() {
             public Void call() {
                 reveal(id);
@@ -243,6 +243,10 @@ public class DeviceRunner extends Instrumentation {
         emit("tide_frame", Integer.toString(++frames));
     }
 
+    protected boolean includeCase(String name) { return true; }
+    protected void prepareCase(Intent launch) {}
+    protected void finishCase() throws Exception {}
+
     private void runCase(JSONObject scenario) throws Exception {
         String name = scenario.getString("name");
         boolean todo = "todo".equals(app.optString("kind"));
@@ -255,6 +259,7 @@ public class DeviceRunner extends Instrumentation {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         if (todo) launch.putExtra("dev.tide.test.FIXTURE", scenario.getString("fixture"));
         if (!"system".equals(variant)) launch.putExtra("dev.tide.test.VARIANT", variant);
+        prepareCase(launch);
         activity = startActivitySync(launch);
         await(current);
         capture();
@@ -274,6 +279,7 @@ public class DeviceRunner extends Instrumentation {
             await(current);
             capture(inPlace);
         }
+        finishCase();
     }
 
     @Override public void onStart() {
@@ -284,7 +290,11 @@ public class DeviceRunner extends Instrumentation {
                     "Unlock the device before running the test");
             app = new JSONObject(read(getTargetContext().getAssets().open("app.json")));
             JSONArray scenarios = new JSONArray(read(getContext().getAssets().open("scenarios.json")));
-            for (int i=0; i<scenarios.length(); i++) runCase(scenarios.getJSONObject(i));
+            for (int i=0; i<scenarios.length(); i++) {
+                JSONObject scenario = scenarios.getJSONObject(i);
+                if (includeCase(scenario.getString("name"))) runCase(scenario);
+            }
+            require(frames > 0, "No matching scenarios");
             output.putInt("tide_pass", frames);
             finish(Activity.RESULT_OK, output);
         } catch (Throwable failure) {

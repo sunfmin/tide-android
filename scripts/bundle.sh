@@ -28,12 +28,14 @@ files() {
     files compose_files templates/compose AndroidManifest.xml src/MainActivity.kt \
         src/WalkTheme.kt res/drawable/bay_night.xml res/values-night/styles.xml
     files todo_files templates/todo AndroidManifest.xml test/TodoRunner.kt assets/app.json scenarios.json \
-        src/MainActivity.kt src/TodoModel.kt src/TodoTheme.kt res/drawable/icon.xml \
+        src/MainActivity.kt src/TodoModel.kt src/TodoTheme.kt src/Recording.kt res/drawable/icon.xml \
         res/drawable/harbor.xml res/values/styles.xml res/values-night/styles.xml
     printf '///|\nlet android_script : String =\n'
     literal < host/android.sh
     printf '\n///|\nlet device_script : String =\n'
     literal < host/device.sh
+    printf '\n///|\nlet record_script : String =\n'
+    literal < host/record.sh
     printf '\n///|\nlet runner_source : String =\n'
     literal < host/DeviceRunner.java
     printf '\n///|\nlet compose_runner_source : String =\n'

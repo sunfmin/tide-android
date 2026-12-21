@@ -14,3 +14,5 @@ On Omalauncher, `preview` replaces the shared Tide snapshot. Review the reported
 The Compose template uses Material 3 and follows the system appearance. Exercise `device --variant light`, `--variant dark` and `--variant large` for app-local checks. Use a separate reference run for each variant. Keep the theme tag and verify the actual rendering in the gallery, especially wrapping and scroll access to actions.
 
 For a stateful starter use `new Tasks --template todo`. It selects Compose. Model changes with stable integer item IDs, one tap or title input per step, an expected page and optional state assertions. Keep real user data out of the fixtures. Device tests isolate sample, empty and failed-load runs from the local personal list. Use the native editor for Todo. The Omalauncher snapshot is for Walk.
+
+Use `record Tasks` to open a dedicated Todo sample session on an authorized phone. Recording stores entered titles when the user taps 完成. Use invented titles. Select a saved session with `record Tasks --mode list`, then `record Tasks --mode import --take ID --name NAME`. Review the appended scenario and run `replay` before testing with `device`.

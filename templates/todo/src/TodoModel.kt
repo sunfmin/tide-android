@@ -72,7 +72,7 @@ internal class FixtureStore(app: JSONObject, fixture: String, saved: Bundle?) : 
     override fun save(list: TaskList) { this.list = list }
 }
 
-internal class TodoModel(private val store: TaskStore, saved: Bundle?) {
+internal class TodoModel(private val store: TaskStore, saved: Bundle?, val recording: Recording? = null) {
     var list by mutableStateOf(TaskList.Empty)
         private set
     var page by mutableStateOf("list")
@@ -88,6 +88,7 @@ internal class TodoModel(private val store: TaskStore, saved: Bundle?) {
     val visible get() = list.rows.filter { filter == "all" || it.done == (filter == "done") }
 
     init {
+        require(recording == null || store is FixtureStore)
         load()
         if (saved != null && page != "error") {
             filter = saved.getString("filter", "all")
@@ -101,6 +102,7 @@ internal class TodoModel(private val store: TaskStore, saved: Bundle?) {
     }
 
     fun remember(out: Bundle) {
+        recording?.remember(out)
         out.putString("page", page)
         out.putString("filter", filter)
         out.putString("draft", draft)
@@ -133,10 +135,17 @@ internal class TodoModel(private val store: TaskStore, saved: Bundle?) {
     }
 
     fun type(value: String) {
-        if (page in listOf("create", "edit") && validDraft(value)) draft = value
+        if (recording?.acceptsInput == false || draft == value) return
+        if (page in listOf("create", "edit") && validDraft(value)) {
+            draft = value
+            recording?.change(null, selected, this)
+        }
     }
 
     fun action(id: String) {
+        if (recording?.full == true) return
+        val before = selected
+        if (id == "save" && !canSave) return
         when (page) {
             "list" -> when (id) {
                 "add" -> page = "create"
@@ -176,5 +185,6 @@ internal class TodoModel(private val store: TaskStore, saved: Bundle?) {
             }
             "error" -> if (id == "retry") load()
         }
+        recording?.change(id, before, this)
     }
 }

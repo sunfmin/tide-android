@@ -19,6 +19,8 @@ pub(all) enum Request {
   Build(dir~ : String)
   /// `device`, as `--help` says.
   Device(dir~ : String, serial~ : String, baseline~ : String, variant~ : String)
+  /// `record`, as `--help` says.
+  Record(dir~ : String, mode~ : String, fixture~ : String, take~ : String, name~ : String, serial~ : String)
 }
 
 ///|
@@ -35,6 +37,8 @@ pub impl ToJson for Request with fn to_json(self) {
     Build(dir~) => @help.tagged("build", [("dir", ToJson::to_json(dir))])
     Device(dir~, serial~, baseline~, variant~) =>
       @help.tagged("device", [("dir", ToJson::to_json(dir)), ("serial", ToJson::to_json(serial)), ("baseline", ToJson::to_json(baseline)), ("variant", ToJson::to_json(variant))])
+    Record(dir~, mode~, fixture~, take~, name~, serial~) =>
+      @help.tagged("record", [("dir", ToJson::to_json(dir)), ("mode", ToJson::to_json(mode)), ("fixture", ToJson::to_json(fixture)), ("take", ToJson::to_json(take)), ("name", ToJson::to_json(name)), ("serial", ToJson::to_json(serial))])
   }
 }
 
@@ -53,6 +57,8 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("build", None) => Build(dir=fields.need("dir"))
     ("device", None) =>
       Device(dir=fields.need("dir"), serial=fields.or("serial", ""), baseline=fields.or("baseline", ""), variant=fields.or("variant", "system"))
+    ("record", None) =>
+      Record(dir=fields.need("dir"), mode=fields.or("mode", "start"), fixture=fields.or("fixture", "sample"), take=fields.or("take", ""), name=fields.or("name", ""), serial=fields.or("serial", ""))
     (command, verb) => raise fields.unknown(command, verb)
   }
   fields.end()

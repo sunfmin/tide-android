@@ -68,6 +68,14 @@ pub impl ToJson for Answer with fn to_json(self) {
         "gallery": ToJson::to_json(gallery),
         "frames": ToJson::to_json(frames),
       }
+    Recorded(mode~, app_id~, recordings~, scenario~, steps~) =>
+      {
+        "mode": ToJson::to_json(mode),
+        "applicationId": ToJson::to_json(app_id),
+        "recordings": ToJson::to_json(recordings),
+        "scenario": ToJson::to_json(scenario),
+        "steps": ToJson::to_json(steps),
+      }
     Previewed(owl~, report~) =>
       { "owl": ToJson::to_json(owl), "report": ToJson::to_json(report) }
     Refused(error~, faults~) =>
@@ -102,6 +110,18 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
     object.get("report") is Some(String(report)) &&
     object.get("frames") is Some(frames) {
     Tested(report~, gallery~, frames=@json.from_json(frames, path~))
+  } else if object.get("mode") is Some(String(mode)) &&
+    object.get("applicationId") is Some(String(app_id)) &&
+    object.get("recordings") is Some(takes) &&
+    object.get("scenario") is Some(String(scenario)) &&
+    object.get("steps") is Some(steps) {
+    Recorded(
+      mode~,
+      app_id~,
+      recordings=@json.from_json(takes, path~),
+      scenario~,
+      steps=@json.from_json(steps, path~),
+    )
   } else if object.get("owl") is Some(String(owl)) &&
     object.get("report") is Some(String(report)) {
     Previewed(owl~, report~)

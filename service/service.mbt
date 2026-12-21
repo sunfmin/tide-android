@@ -182,6 +182,9 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
       let (scenes, scenarios) = todo.counts()
       return Project(dir~, scenes~, scenarios~)
     }
+    if request is Record(..) {
+      return record(dir, request, source, scenarios)
+    }
     if request is Preview(..) {
       return @core.Answer::usage(
         "The Todo editor uses native controls. Run tide-android device for a fixture preview",
@@ -193,6 +196,12 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
       Err(reason) => return @core.Answer::refuse(Mismatch, reason, fix)
     }
   } else {
+    if request is Record(..) {
+      return @core.Answer::usage(
+        "Recording requires a Todo project",
+        command="record",
+      )
+    }
     let (app, cases) : (@graph.App, Array[@graph.Scenario]) = (
       @json.from_json(source),
       @json.from_json(scenarios),
@@ -259,6 +268,7 @@ pub async fn handle(request : @core.Request) -> @core.Answer {
       | Replay(dir~)
       | Preview(dir~)
       | Device(dir~, ..)
+      | Record(dir~, ..)
       | Build(dir~) => project(request, dir)
     }
   } catch {

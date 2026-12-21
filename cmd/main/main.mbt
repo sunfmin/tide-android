@@ -11,6 +11,7 @@ enum Command {
   Preview
   Build
   Device
+  Record
   Doctor
   Help
 }
@@ -115,6 +116,59 @@ impl @help.Command for Command with fn help(self) {
           ),
         ],
       )
+    Record =>
+      @help.CommandHelp::new(
+        "record",
+        group=by_the_agent,
+        text=(
+          #|Record a flow in an installed Todo debug app. Start a private fixture session and perform actions on the phone. Tap 完成 to save the recorded actions and entered task titles on the device. Recordings exclude personal list data, keystroke history, coordinates and screenshots.
+          #|
+          #|Run record DIR --mode list to see saved recording IDs. Use --mode import [--take ID] [--name NAME] to validate and append one scenario to scenarios.json. This checks the full offline replay before writing. Existing scenarios and the recording on the phone are kept. Returns mode, applicationId, recordings, scenario and steps.
+        ),
+        args=[
+          directory(),
+          @help.Arg::option(
+            "mode",
+            field=Text,
+            default="start",
+            help="Operation to perform.",
+            values=[
+              ("start", "Open an isolated recording session"),
+              ("list", "List saved recording IDs"),
+              ("import", "Append a validated scenario"),
+            ],
+          ),
+          @help.Arg::option(
+            "fixture",
+            field=Text,
+            default="sample",
+            help="Initial task list for start.",
+            values=[
+              ("sample", "Sample tasks"),
+              ("empty", "Empty list"),
+              ("loadError", "First load fails"),
+            ],
+          ),
+          @help.Arg::option(
+            "take",
+            field=Text,
+            default="",
+            help="Recording ID for import. Defaults to the newest recording.",
+          ),
+          @help.Arg::option(
+            "name",
+            field=Text,
+            default="",
+            help="New scenario name for import. Defaults to the recording ID.",
+          ),
+          @help.Arg::option(
+            "serial",
+            field=Text,
+            default="",
+            help="ADB device serial. Defaults to ANDROID_SERIAL or the only connected device.",
+          ),
+        ],
+      )
     Doctor =>
       @help.CommandHelp::new(
         "doctor",
@@ -157,7 +211,7 @@ fn manual() -> @help.Help[Command] {
       #|
       #|Run `doctor`, then `new Walk`, `check Walk`, `replay Walk` and `build Walk`. Use `device Walk` for an end-to-end test on an authorized Android device. On Omalauncher, `preview Walk` also gives you a tappable draft without installing the APK.
     ),
-    commands=[Doctor, New, Check, Replay, Preview, Build, Device, Help],
+    commands=[Doctor, New, Check, Replay, Preview, Build, Device, Record, Help],
   ).table("refusal", @core.Refusal::all())
 }
 

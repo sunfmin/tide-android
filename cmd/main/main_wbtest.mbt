@@ -55,7 +55,7 @@ async test "doctor answers its findings, exit 0" {
 async test "--version names the binary and its stamped version" {
   let (code, out, err) = run(["--version"])
   assert_eq((code, err), (0, ""))
-  assert_true(out.has_prefix("\{@core.binary} 0.4.0"), msg=out)
+  assert_true(out.has_prefix("\{@core.binary} 0.5.0"), msg=out)
 }
 
 ///|

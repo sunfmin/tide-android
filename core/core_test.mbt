@@ -35,6 +35,34 @@ test "a refusal exits with its code, an answer 0" {
 }
 
 ///|
+test "record request defaults and saved take IDs survive a JSON round trip" {
+  let start : @core.Request = @json.from_json({
+    "command": "record",
+    "dir": "Tasks",
+  })
+  assert_eq(
+    start,
+    @core.Request::Record(
+      dir="Tasks",
+      mode="start",
+      fixture="sample",
+      take="",
+      name="",
+      serial="",
+    ),
+  )
+  assert_eq(round_trip(start), start)
+  let result = @core.Answer::Recorded(
+    mode="import",
+    app_id="org.example.tasks",
+    recordings=["r1720000000000-abcd1234"],
+    scenario="新增待办",
+    steps=3,
+  )
+  assert_eq(round_trip(result), result)
+}
+
+///|
 /// A variant with an optional field, its JSON written as `Request` and
 /// `Answer` write theirs: by `@help.nullable` and
 /// `@core.optional_from`.

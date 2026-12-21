@@ -3,18 +3,38 @@ package dev.tide.test
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import dev.tide.todo.FixtureStore
 import dev.tide.todo.PersonalStore
+import dev.tide.todo.Recording
 import dev.tide.todo.TodoModel
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Two independent instrumentation launches exercise the real store in a private test file. */
 class TodoRunner : ComposeRunner() {
     private var phase: String? = null
+    private var captureCase: String? = null
 
     override fun onCreate(args: Bundle?) {
         phase = args?.getString("tide_storage")
+        captureCase = args?.getString("tide_record_case")
         super.onCreate(args)
+    }
+
+    override fun includeCase(name: String) = captureCase == null || captureCase == name
+
+    override fun prepareCase(launch: Intent) {
+        if (captureCase != null) {
+            launch.putExtra("dev.tide.test.RECORD", true)
+            launch.putExtra("dev.tide.test.DRIVEN", true)
+        }
+    }
+
+    override fun finishCase() {
+        if (captureCase != null) tap("record-save")
     }
 
     override fun onStart() {
@@ -39,6 +59,7 @@ class TodoRunner : ComposeRunner() {
                     check(prefs.edit().putInt("probePid", Process.myPid()).commit())
                 }
                 "read" -> {
+                    checkRecording(isolated)
                     check(prefs.getInt("probePid", -1) !in listOf(-1, Process.myPid()))
                     val model = TodoModel(PersonalStore(isolated), null)
                     val item = model.list.rows.single()
@@ -66,5 +87,29 @@ class TodoRunner : ComposeRunner() {
             result.putString("tide_error", error.toString())
             finish(Activity.RESULT_CANCELED, result)
         }
+    }
+
+    private fun checkRecording(context: Context) {
+        val app = targetContext.assets.open("app.json").bufferedReader().use { JSONObject(it.readText()) }
+        val recording = Recording("empty", null)
+        // A personal store must reject the recorder before touching the list.
+        check(runCatching { TodoModel(PersonalStore(context), null, recording) }.isFailure)
+        val model = TodoModel(FixtureStore(app, "empty", null), null, recording)
+        model.action("add")
+        model.type("测")
+        model.type("测试")
+        model.type("测试\n")
+        val saved = Bundle().also(model::remember)
+        val steps = JSONArray(saved.getString("steps"))
+        check(steps.length() == 2 && steps.getJSONObject(1).getString("text") == "测试")
+        val restored = Recording("empty", saved)
+        val next = TodoModel(FixtureStore(app, "empty", saved), saved, restored)
+        next.type("测试录制")
+        check(restored.size == 2 && next.draft == "测试录制")
+        next.action("save")
+        repeat(97) { next.action("toggle-1") }
+        check(restored.full && next.list.rows.single().done)
+        next.action("toggle-1")
+        check(restored.size == 100 && next.list.rows.single().done)
     }
 }
