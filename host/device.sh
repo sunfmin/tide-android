@@ -18,6 +18,9 @@ device_prepare() {
     if [[ -n $baseline ]]; then
         [[ -f $baseline/report.json ]] || die "Missing baseline report.json"
         jq -e '.passed == true' "$baseline/report.json" >/dev/null || die "Baseline must be a passing run"
+        jq -e --arg variant "${variant:-system}" --arg ui "${ui:-views}" '
+            (.variant // "system") == $variant and (.ui // "views") == $ui
+        ' "$baseline/report.json" >/dev/null || die "Baseline toolkit or display variant differs"
     fi
 }
 
@@ -93,7 +96,7 @@ run_device() {
     run=$(mktemp -d build/device/run.XXXXXXXX)
     rc=0
     timeout "$((60+expected*15))" "${target[@]}" shell am instrument --user "$phone_user" -w -r \
-        "$test_pkg/dev.tide.test.$runner" > "$work/wire" || rc=$?
+        -e tide_variant "$variant" "$test_pkg/dev.tide.test.$runner" > "$work/wire" || rc=$?
     if ! java -Djava.awt.headless=true -cp "$work" Frames "$run" "$baseline" "$expected" \
         < "$work/wire" > "$work/frames" 2> "$work/problem"; then
         rc=1
@@ -101,8 +104,8 @@ run_device() {
     message=$(head -c 1200 "$work/problem")
     if [[ $rc != 0 && -z $message ]]; then message="ADB instrumentation stopped ($rc)"; fi
     jq -n --arg package "$package" --arg baseline "$baseline" --arg message "$message" \
-        --slurpfile plan "$work/plan" --slurpfile frames "$work/frames" '
-        {package:$package,passed:($message==""),error:$message,baseline:$baseline,
+        --arg ui "$ui" --arg variant "$variant" --slurpfile plan "$work/plan" --slurpfile frames "$work/frames" '
+        {package:$package,ui:$ui,variant:$variant,passed:($message==""),error:$message,baseline:$baseline,
          expected:($plan[0]|length),frames:[$frames|to_entries[]|$plan[0][.key]+.value]}
     ' > "$run/report.json"
     gallery "$run" "$work"
@@ -141,7 +144,9 @@ input:checked+img{position:fixed;inset:0;z-index:2;margin:auto;height:100dvh;obj
 HTML
     jq -r --slurpfile app assets/app.json --rawfile images "$tmp/encoded" '
         ($images|split("\n")) as $png |
+        ({system:"跟随系统",light:"浅色",dark:"深色",large:"大字号 150%"}[.variant // "system"]) as $theme |
         "<h1>\($app[0].name|@html) · 真机回放</h1>",
+        (if .ui == "compose" then "<p>Jetpack Compose · \($theme|@html)</p>" else empty end),
         "<p>\(if .passed then "<b>通过</b>" else "<strong>未通过</strong>" end)　\(.frames|length) / \(.expected) 张截图　\(.package|@html)</p>",
         (if .baseline != "" then "<p>逐像素对比 · 共 \(([.frames[].differentPixels]|add)//0) 个像素不同</p>" else empty end),
         "<strong>\(.error|@html)</strong></header>",

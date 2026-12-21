@@ -77,7 +77,7 @@ pub(all) enum Request {
   Replay(dir~ : String)
   Preview(dir~ : String)
   Build(dir~ : String)
-  Device(dir~ : String, serial~ : String, baseline~ : String)
+  Device(dir~ : String, serial~ : String, baseline~ : String, variant~ : String)
 }
 pub impl @json.FromJson for Request
 pub impl @json.ToJson for Request

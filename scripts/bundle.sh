@@ -25,7 +25,8 @@ files() {
         res/drawable/bay.xml res/drawable/icon.xml res/values/styles.xml
     files views_files template .gitignore AndroidManifest.xml src/MainActivity.java
     files compose_files templates/compose .gitignore AndroidManifest.xml \
-        TestManifest.xml gradle.properties settings.gradle build.gradle src/MainActivity.kt
+        TestManifest.xml gradle.properties settings.gradle build.gradle src/MainActivity.kt \
+        src/WalkTheme.kt res/drawable/bay_night.xml res/values-night/styles.xml
     printf '///|\nlet android_script : String =\n'
     literal < host/android.sh
     printf '\n///|\nlet device_script : String =\n'

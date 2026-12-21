@@ -27,6 +27,9 @@ async fn create_project(dir : String, id : String, ui : String) -> Unit {
   for part in ["assets", "src", "res", "res/drawable", "res/values"] {
     @fs.mkdir(dir + "/" + part)
   }
+  if ui == "compose" {
+    @fs.mkdir(dir + "/res/values-night")
+  }
   let sources = if ui == "compose" { compose_files } else { views_files }
   for files in [common_files, sources] {
     for (path, content) in files {
@@ -149,8 +152,14 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
     Ok(result) => result
     Err(reason) => return @core.Answer::refuse(Mismatch, reason, fix)
   }
-  if request is Device(serial~, baseline~, ..) {
-    return device(dir, serial, baseline)
+  if request is Device(serial~, baseline~, variant~, ..) {
+    if variant != "system" && !@fs.exists(dir + "/src/MainActivity.kt") {
+      return @core.Answer::usage(
+        "Display overrides require a Compose project",
+        command="device",
+      )
+    }
+    return device(dir, serial, baseline, variant)
   }
   if request is Build(..) {
     if android(dir, "build") is Some(reason) {
@@ -206,6 +215,7 @@ async fn device(
   dir : String,
   serial : String,
   baseline : String,
+  variant : String,
 ) -> @core.Answer {
   let result = @process.run(
     "bash",
@@ -219,6 +229,7 @@ async fn device(
       runner_source,
       frames_source,
       compose_runner_source,
+      variant,
     ],
     cwd=dir,
     stdin=Empty,

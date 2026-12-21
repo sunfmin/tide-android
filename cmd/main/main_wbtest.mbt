@@ -55,7 +55,7 @@ async test "doctor answers its findings, exit 0" {
 async test "--version names the binary and its stamped version" {
   let (code, out, err) = run(["--version"])
   assert_eq((code, err), (0, ""))
-  assert_true(out.has_prefix("\{@core.binary} 0.2.0"), msg=out)
+  assert_true(out.has_prefix("\{@core.binary} 0.3.0"), msg=out)
 }
 
 ///|
@@ -147,6 +147,7 @@ test "device options are optional and survive request JSON" {
     dir="Two words",
     serial="host:1234",
     baseline="results/first",
+    variant="dark",
   )
   let decoded : @core.Request = @json.from_json(ToJson::to_json(request))
   assert_eq(decoded, request)
@@ -154,7 +155,10 @@ test "device options are optional and survive request JSON" {
     "command": "device",
     "dir": "Walk",
   })
-  assert_eq(empty, @core.Request::Device(dir="Walk", serial="", baseline=""))
+  assert_eq(
+    empty,
+    @core.Request::Device(dir="Walk", serial="", baseline="", variant="system"),
+  )
 }
 
 ///|

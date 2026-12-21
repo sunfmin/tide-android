@@ -26,7 +26,11 @@ The starter has five scenes and three scenarios. Edit [assets/app.json](template
 
 For example, change the first scenario's second expectation from `bysea` to `byhill`. Replay will report `coast-round-trip step 2: coast.choose expected byhill, got bysea`. Build stops before compilation on any such failure. Restore the expectation before continuing.
 
-## Kotlin and Jetpack Compose
+## Kotlin, Jetpack Compose and Material 3
+
+<img src="docs/compose.png" width="900" alt="The same Android home screen in light mode, dark mode and at 150 percent font scale">
+
+Real device captures of the same scene in light mode, dark mode and at 150% font scale.
 
 ```sh
 tide-android doctor --ui compose
@@ -37,6 +41,8 @@ tide-android device Coast
 ```
 
 The two templates use identical JSON files. To try another UI, create a fresh project with a distinct app ID, copy over `assets/app.json` and `scenarios.json`, then rerun `check` and `replay`. The default app IDs are `local.tide.walk` for Views and `local.tide.compose` for Compose. Existing Java projects keep their original build path.
+
+The Compose starter follows the system theme and font scale. Edit [WalkTheme.kt](templates/compose/src/WalkTheme.kt) for its Material 3 color schemes and typography, and [MainActivity.kt](templates/compose/src/MainActivity.kt) for the layout. The app uses separate day and night artwork, scrollable text, and Material buttons that can grow with their labels.
 
 The [single-module Compose project](templates/compose/build.gradle) uses JDK 17, Gradle 8.7, Android Gradle Plugin 8.5.2, Kotlin 1.9.24, Compose compiler 1.5.14 and SDK 34. Set `ANDROID_HOME` and put `gradle` on PATH or set `TIDE_ANDROID_GRADLE` to its executable. The first build downloads dependencies. After a successful device build, set `TIDE_ANDROID_OFFLINE=1` for cached Gradle builds. Only run `build` and `device` on projects you trust, as Gradle executes their build scripts.
 
@@ -72,6 +78,25 @@ A successful run returns paths to `report.json` and a self-contained `index.html
 
 The [Compose runner](host/ComposeRunner.kt) reads the merged semantics tree inside the activity. Keep the `tide.scene:<scene ID>` tag on the scrollable page and `tide.action:<action ID>` tags on enabled buttons in JSON order. Keep the heading, kicker, body and labels accessible to the runner. A tap scrolls the requested button into view if needed and dispatches a touch inside the app window.
 
+### Check appearance and text scaling
+
+在 Compose 项目中，`device --variant` 只改变测试期间应用内的显示效果。日常启动时应用跟随系统。各模式分别生成一份离线图册，可以逐步放大查看。
+
+```sh
+tide-android device Coast --variant light
+tide-android device Coast --variant dark
+tide-android device Coast --variant large
+```
+
+| Variant | Colors | Text size |
+| --- | --- | --- |
+| `system` (default) | System | System |
+| `light` | Light | System |
+| `dark` | Dark | System |
+| `large` | System | 150% |
+
+Only the debug Compose starter accepts display overrides. They affect the activity's Material color scheme, artwork, system bar styling and Compose font scale. They leave device preferences intact. Keep the `tide.theme:<tone>:<font scale>` tag so the runner can verify the rendered configuration. Reports include `ui` and `variant`. Compare runs with the same toolkit and variant, and review screenshots for clipping or unexpected wrapping. Reports from earlier Views projects default to `views` and `system`.
+
 ## Scope and tests
 
 The CLI handles fixed screens and explicit button transitions. Replay checks the graph in memory. It cannot detect rendering issues or changes made only to native event handlers. Use `device` to test those handlers and compare static screens. Animated or changing content can introduce pixel differences. There is no remote driver or store publishing step.
@@ -83,6 +108,12 @@ moon prove
 moon test --target native
 tests/smoke.sh "$(command -v tide-android)"  # add --apk for Views or --compose-apk for both builds
 tests/device.sh  # JDK 17 on PATH, jq, base64 and timeout. No phone required.
+```
+
+For an opt-in hardware regression, `tests/compose-device.sh` takes the CLI path, a new directory, a dedicated app ID and an authorized device serial. It creates a long-text fixture, installs the app and its instrumentation APK, and exercises the offscreen buttons at 150% font scale. Both APKs stay installed. Keep this ID separate from your regular app.
+
+```sh
+tests/compose-device.sh "$(command -v tide-android)" LongWalk org.example.tide.longwalk "$ANDROID_SERIAL"
 ```
 
 The CLI follows the [tide-cli](https://github.com/sunfmin/tide-cli) command structure. Use `tide-android --help` for the command index and `tide-android <command> --help` for details. Commands return JSON, including structured errors. [Agent instructions](skills/tide-android/SKILL.md) describe the workflow.

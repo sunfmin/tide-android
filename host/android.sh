@@ -55,7 +55,15 @@ for tool in "${commands[@]}"; do
 done
 [[ $1 == doctor ]] && exit 0
 [[ -f AndroidManifest.xml ]] || die "Missing AndroidManifest.xml"
-if [[ $1 == device ]]; then device_prepare "$2" "$3"; fi
+if [[ $1 == device ]]; then
+    variant=${7:-system}
+    case "$variant" in
+        system) ;;
+        light|dark|large) [[ $ui == compose ]] || die "Display overrides require Compose" ;;
+        *) die "Unknown display variant" ;;
+    esac
+    device_prepare "$2" "$3"
+fi
 [[ ! -L build ]] || die "Refusing symlink build/"
 mkdir -p build
 work=$(mktemp -d "$PWD/build/.tide.XXXXXXXX")

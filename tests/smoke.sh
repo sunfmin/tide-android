@@ -20,7 +20,11 @@ grep -q 'package="org.example.tide"' "$project/AndroidManifest.xml"
 "$cli" replay "$project" | grep -F '["home","coast","home","forest","byhill","home"]'
 compose="$work/Compose project"
 "$cli" new "$compose" --ui compose --id org.example.compose
-test -f "$compose/src/MainActivity.kt" && test ! -e "$compose/src/MainActivity.java"
+test -f "$compose/src/MainActivity.kt"
+test ! -e "$compose/src/MainActivity.java"
+test -f "$compose/src/WalkTheme.kt"
+test -f "$compose/res/drawable/bay_night.xml"
+grep -q 'androidx.compose.material3:material3:' "$compose/build.gradle"
 grep -q "applicationId 'org.example.compose'" "$compose/build.gradle"
 cmp "$compose/assets/app.json" "$project/assets/app.json"
 cmp "$compose/scenarios.json" "$project/scenarios.json"
@@ -32,6 +36,8 @@ test ! -e "$work/unknown"
 refuse 'invalid application ID' new "$work/bad-compose" --ui compose --id 'bad.package!'
 test ! -e "$work/bad-compose"
 "$cli" doctor --ui compose | grep -F '"findings"'
+refuse 'Display overrides require a Compose project' device "$project" --variant dark
+refuse 'usage' device "$compose" --variant unknown
 refuse 'Already exists' new "$project"
 refuse 'invalid application ID' new "$work/bad" --id 'a...b'
 test ! -e "$work/bad"

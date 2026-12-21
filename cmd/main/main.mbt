@@ -65,7 +65,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Checks the displayed labels and enabled buttons after each touch and captures the app window, including each starting scene. Returns report (JSON), gallery (standalone HTML) and frames. Each run writes a fresh build/device/run.* directory. A failure exits nonzero and keeps available evidence.
           #|
-          #|Requires the build tools, adb, jq, base64 and timeout. If more than one device is connected, specify --serial or ANDROID_SERIAL. To compare against a reviewed run, pass --baseline with its directory relative to the project or absolute. Comparison requires matching paths, sizes and pixels for all frames.
+          #|Requires the build tools, adb, jq, base64 and timeout. If more than one device is connected, specify --serial or ANDROID_SERIAL. Compose supports --variant to exercise app-local colors and font scaling. To compare against a reviewed run, pass --baseline with its directory relative to the project or absolute. Comparison requires matching variants, paths, sizes and pixels for all frames.
         ),
         args=[
           directory(),
@@ -80,6 +80,18 @@ impl @help.Command for Command with fn help(self) {
             field=Text,
             default="",
             help="Directory of a successful reference run to compare pixel for pixel.",
+          ),
+          @help.Arg::option(
+            "variant",
+            field=Text,
+            default="system",
+            help="Display settings for this run only. Overrides require the Compose template.",
+            values=[
+              ("system", "Follow the phone's display settings"),
+              ("light", "Use the light color scheme"),
+              ("dark", "Use the dark color scheme"),
+              ("large", "Use 150% text with the system color scheme"),
+            ],
           ),
         ],
       )

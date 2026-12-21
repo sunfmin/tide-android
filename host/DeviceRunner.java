@@ -34,10 +34,12 @@ public class DeviceRunner extends Instrumentation {
     private JSONObject app;
     private String position = "launch";
     private int frames;
+    protected String variant = "system";
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        if (args != null) variant = args.getString("tide_variant", "system");
         start();
     }
 
@@ -51,7 +53,7 @@ public class DeviceRunner extends Instrumentation {
         }
     }
 
-    private <T> T ui(Callable<T> fn) throws Exception {
+    protected final <T> T ui(Callable<T> fn) throws Exception {
         FutureTask<T> task = new FutureTask<>(fn);
         main.post(task);
         return task.get(5, TimeUnit.SECONDS);
@@ -139,6 +141,10 @@ public class DeviceRunner extends Instrumentation {
         v.requestRectangleOnScreen(new Rect(0, 0, v.getWidth(), v.getHeight()), true);
     }
 
+    protected void waitForReveal(String id) throws Exception {
+        waitForIdleSync();
+    }
+
     protected float[] center(String id) {
         View v = root().findViewWithTag(id);
         Rect visible = new Rect();
@@ -155,7 +161,7 @@ public class DeviceRunner extends Instrumentation {
                 return null;
             }
         });
-        waitForIdleSync();
+        waitForReveal(id);
         // Dispatch within this activity only. No display-wide coordinates or shell input.
         ui(new Callable<Void>() {
             public Void call() {
@@ -218,6 +224,7 @@ public class DeviceRunner extends Instrumentation {
         String pkg = getTargetContext().getPackageName();
         Intent launch = new Intent(Intent.ACTION_MAIN).setClassName(pkg, "dev.tide.walk.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (!"system".equals(variant)) launch.putExtra("dev.tide.test.VARIANT", variant);
         activity = startActivitySync(launch);
         await(current);
         capture();

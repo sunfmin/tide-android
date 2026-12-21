@@ -53,6 +53,10 @@ grep -q 'data:image/png;base64,iVBOR' result/index.html
 grep -q '&lt;case&gt;' result/index.html
 grep -q '&lt;script&gt;' result/index.html
 grep -q 'Δ 1 px' result/index.html
+jq '. + {ui:"compose", variant:"large"}' result/report.json > result/large.json
+mv result/large.json result/report.json
+gallery result .
+grep -q 'Jetpack Compose · 大字号 150%' result/index.html
 # Only the explicitly selected serial may receive a command, and never use an offline target.
 cat > adb <<'STUB'
 #!/bin/sh
@@ -75,6 +79,13 @@ if (device_prepare third "") 2>problem; then fail "offline target"; fi
 grep -q 'unavailable' problem
 device_prepare second ""
 [[ ${target[*]} == "adb -s second" && $phone_user == 0 ]]
+echo '{"passed":true}' > reference/report.json
+device_prepare second reference
+if (ui=compose variant=dark device_prepare second reference) 2>problem; then fail "wrong baseline"; fi
+grep -q 'variant differs' problem
+echo '{"passed":true,"variant":"light","ui":"compose"}' > reference/report.json
+if (ui=compose variant=dark device_prepare second reference) 2>problem; then fail "wrong color scheme"; fi
+ui=compose variant=light device_prepare second reference
 if command -v sha256sum >/dev/null; then
     echo expected > sample.apk
     echo stale > installed.apk
