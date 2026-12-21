@@ -22,15 +22,22 @@ device_prepare() {
 }
 
 device_test() {
-    local baseline=$1 runner=$2 frames=$3 package test_pkg run expected rc message
+    local baseline=$1 runner=DeviceRunner package test_pkg
     local apk=build/app-debug.apk
     package=$(aapt2 dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
     [[ $package =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]] || die "Invalid project application ID"
     test_pkg=$package.tidetest
-    mkdir "$work/test" "$work/spec"
-    cp scenarios.json "$work/spec/scenarios.json"
-    printf '%s\n' "$runner" > "$work/DeviceRunner.java"
-    printf '%s\n' "$frames" > "$work/Frames.java"
+    if [[ $ui == compose ]]; then
+        runner=ComposeRunner
+    else
+        views_test_apk "$test_pkg" "$package"
+    fi
+    run_device "$baseline" "$package" "$test_pkg" "$runner" "$apk"
+}
+
+views_test_apk() {
+    local test_pkg=$1 package=$2
+    mkdir "$work/test"
     cat > "$work/AndroidManifest.xml" <<MANIFEST
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$test_pkg">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
@@ -41,8 +48,32 @@ MANIFEST
     aapt2 link -I "$android" --manifest "$work/AndroidManifest.xml" -A "$work/spec" -o "$work/test/base.apk"
     mkdir "$work/test/classes"
     javac -encoding UTF-8 -proc:none -bootclasspath "$android" -source 8 -target 8 \
-        -d "$work/test/classes" "$work/DeviceRunner.java"
+        -d "$work/test/classes" "$work/testsrc/DeviceRunner.java"
     pack_apk "$work/test" build/tide-test.apk
+}
+
+# Some devices briefly disconnect after the user accepts a new package.
+# Recover only an empty transport error, and only if the exact APK is present.
+install_apk() {
+    local apk=$1 package=$2 result remote local_sum phone_sum
+    local opts=(-r --user "$phone_user")
+    if [[ $apk == build/tide-test.apk ]]; then opts+=(-t); fi
+    if result=$(timeout 180 "${target[@]}" install "${opts[@]}" "$apk" 2>&1); then
+        return 0
+    fi
+    printf '%s\n' "$result" >&2
+    [[ $result =~ failed\ to\ install\ [^:]+:[[:space:]]*$ ]] || return 1
+    command -v sha256sum >/dev/null || return 1
+    timeout 12 "${target[@]}" wait-for-device >/dev/null || return 1
+    remote=$(timeout 10 "${target[@]}" shell pm path --user "$phone_user" "$package" | tr -d '\r') || return 1
+    [[ $remote =~ ^package:/data/app/[a-zA-Z0-9._=~+/-]+/base\.apk$ ]] || return 1
+    local_sum=$(sha256sum "$apk") || return 1
+    phone_sum=$(timeout 15 "${target[@]}" shell sha256sum "${remote#package:}") || return 1
+    [[ ${local_sum%% *} == "${phone_sum%% *}" ]]
+}
+
+run_device() {
+    local baseline=$1 package=$2 test_pkg=$3 runner=$4 apk=$5 run expected rc message
     javac -encoding UTF-8 -proc:none -d "$work" "$work/Frames.java"
     jq -n --slurpfile cases "$work/spec/scenarios.json" --slurpfile app assets/app.json '
         [$cases[0] | to_entries[] | .key as $index | .value as $case |
@@ -57,15 +88,12 @@ MANIFEST
     fi
     [[ ! -L build/device ]] || die "Refusing symlink build/device"
     mkdir -p build/device
-    for path in "$apk" build/tide-test.apk; do
-        local opts=(-r --user "$phone_user")
-        if [[ $path == build/tide-test.apk ]]; then opts+=(-t); fi
-        timeout 180 "${target[@]}" install "${opts[@]}" "$path" >&2 || die "Failed to install $path"
-    done
+    install_apk "$apk" "$package" || die "Failed to install $apk"
+    install_apk build/tide-test.apk "$test_pkg" || die "Failed to install build/tide-test.apk"
     run=$(mktemp -d build/device/run.XXXXXXXX)
     rc=0
     timeout "$((60+expected*15))" "${target[@]}" shell am instrument --user "$phone_user" -w -r \
-        "$test_pkg/dev.tide.test.DeviceRunner" > "$work/wire" || rc=$?
+        "$test_pkg/dev.tide.test.$runner" > "$work/wire" || rc=$?
     if ! java -Djava.awt.headless=true -cp "$work" Frames "$run" "$baseline" "$expected" \
         < "$work/wire" > "$work/frames" 2> "$work/problem"; then
         rc=1

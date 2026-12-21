@@ -129,6 +129,19 @@ async test "core/request.mbt is what the manual generates" {
 }
 
 ///|
+test "both native starters share one request with Views as the default" {
+  let old : @core.Request = @json.from_json({ "command": "new", "dir": "Walk" })
+  assert_eq(old, @core.Request::New(dir="Walk", ui="views", id=""))
+  let compose = @core.Request::New(
+    dir="My App",
+    ui="compose",
+    id="org.example.walk",
+  )
+  let decoded : @core.Request = @json.from_json(ToJson::to_json(compose))
+  assert_eq(decoded, compose)
+}
+
+///|
 test "device options are optional and survive request JSON" {
   let request = @core.Request::Device(
     dir="Two words",

@@ -1,8 +1,8 @@
 # tide-android
 
-Build small Android prototypes from a scene graph. A MoonBit CLI generates a Java project, checks its navigation, replays scenarios offline and runs native UI tests with screenshot comparison. Inspired by [tide-xcode](https://github.com/sunfmin/tide-xcode).
+Build small Android prototypes from a scene graph. A MoonBit CLI generates a Java Views or Kotlin Jetpack Compose project, checks its navigation, replays scenarios offline and runs native UI tests with screenshot comparison. Inspired by [tide-xcode](https://github.com/sunfmin/tide-xcode).
 
-用一份场景文件描述界面和按钮跳转。示例「山海一日」可以选择海岸线或山林线，查看详情，确认或重选。命令行可以离线验证这些流程，Omalauncher 可以直接预览，独立 APK 使用 Android 原生 Views。
+用一份场景文件描述界面和按钮跳转。示例「山海一日」可以选择海岸线或山林线，查看详情，确认或重选。命令行可以离线验证这些流程，Omalauncher 可以直接预览。默认生成 Java Views 工程，加上 `--ui compose` 就能生成 Kotlin 和 Jetpack Compose 工程。
 
 <img src="docs/preview.png" width="255" alt="Omalauncher preview of 山海一日 with two route choices">
 
@@ -26,10 +26,26 @@ The starter has five scenes and three scenarios. Edit [assets/app.json](template
 
 For example, change the first scenario's second expectation from `bysea` to `byhill`. Replay will report `coast-round-trip step 2: coast.choose expected byhill, got bysea`. Build stops before compilation on any such failure. Restore the expectation before continuing.
 
+## Kotlin and Jetpack Compose
+
+```sh
+tide-android doctor --ui compose
+tide-android new Coast --ui compose --id org.example.coast
+tide-android replay Coast
+tide-android build Coast
+tide-android device Coast
+```
+
+The two templates use identical JSON files. To try another UI, create a fresh project with a distinct app ID, copy over `assets/app.json` and `scenarios.json`, then rerun `check` and `replay`. The default app IDs are `local.tide.walk` for Views and `local.tide.compose` for Compose. Existing Java projects keep their original build path.
+
+The [single-module Compose project](templates/compose/build.gradle) uses JDK 17, Gradle 8.7, Android Gradle Plugin 8.5.2, Kotlin 1.9.24, Compose compiler 1.5.14 and SDK 34. Set `ANDROID_HOME` and put `gradle` on PATH or set `TIDE_ANDROID_GRADLE` to its executable. The first build downloads dependencies. After a successful device build, set `TIDE_ANDROID_OFFLINE=1` for cached Gradle builds. Only run `build` and `device` on projects you trust, as Gradle executes their build scripts.
+
+On ARM Linux, the CLI can also use `gradle-8.7/bin/gradle` and `sdk/` under `$XDG_DATA_HOME/tide-android` (default `~/.local/share/tide-android`). Combine a complete SDK with the ARM bundle described below for a native `aapt2`. The CLI copies verified outputs to the same paths for both toolkits.
+
 ## Run on Android
 
-- **Omalauncher** — Run `tide-android preview Walk` in the launcher's Linux terminal. Open **Tide 预览**. This replaces one generated preview slot and runs `owl-check`. Run the command again after editing. The snapshot uses the starter layout and artwork. It shares the scene data with the APK and does not execute Java.
-- **Standalone APK** — Run `tide-android build Walk`. The output is `Walk/build/app-debug.apk` for Android 8.0 and up. The builder checks alignment and signature. Installation and distribution are separate steps. Edit `src/MainActivity.java`, `res/` and the launcher label in `AndroidManifest.xml` for native customization.
+- **Omalauncher** — Run `tide-android preview Walk` in the launcher's Linux terminal. Open **Tide 预览**. This replaces one generated preview slot and runs `owl-check`. Run the command again after editing. The snapshot uses the starter layout and artwork. It shares the scene data with the APK and does not execute Java or Kotlin.
+- **Standalone APK** — Run `tide-android build Walk`. The output is `Walk/build/app-debug.apk` for Android 8.0 and up. The builder checks alignment and signature. Installation and distribution are separate steps. Edit `src/MainActivity.java` or `src/MainActivity.kt`, `res/` and the launcher label in `AndroidManifest.xml` for native customization.
 
 The SDK build path uses Bash, JDK 17, `ANDROID_HOME`, platform 34 and build-tools 34.0.0. Set `TIDE_ANDROID_BUILD_TOOLS` to use a different build-tools directory. On ARM Linux inside Android, [the build adapter](host/android.sh) also supports an extracted local bundle via `TIDE_ANDROID_TOOLS` with OpenJDK 17, Android tools and libraries under `usr/`, plus `android-34/android.jar` and `dx.jar`. No SDK, signing keys or prebuilt binaries are included.
 
@@ -54,16 +70,18 @@ Offline replay must pass first. The command replaces the app and a test-only APK
 
 A successful run returns paths to `report.json` and a self-contained `index.html`, plus the frame count. A fresh directory under `Walk/build/device/` contains one PNG per starting screen and per step. The starter covers five screens in three scenarios with ten taps and thirteen captures. The report lists **expected** destinations alongside each image. A missing frame, incorrect UI, blank image or any pixel difference fails the command. For a failed run, open the report named in `faults[0].fix` and its sibling gallery. The reference directory must be a previous passing run with the same app ID and paths. Baselines are never updated automatically.
 
+The [Compose runner](host/ComposeRunner.kt) reads the merged semantics tree inside the activity. Keep the `tide.scene:<scene ID>` tag on the scrollable page and `tide.action:<action ID>` tags on enabled buttons in JSON order. Keep the heading, kicker, body and labels accessible to the runner. A tap scrolls the requested button into view if needed and dispatches a touch inside the app window.
+
 ## Scope and tests
 
-The first version handles fixed screens and explicit button transitions. Replay checks the graph in memory. It cannot detect rendering issues or changes made only to native event handlers. Use `device` to test those handlers and compare static screens. Animated or changing content can introduce pixel differences. There is no Gradle, Compose, remote driver or store publishing step.
+The CLI handles fixed screens and explicit button transitions. Replay checks the graph in memory. It cannot detect rendering issues or changes made only to native event handlers. Use `device` to test those handlers and compare static screens. Animated or changing content can introduce pixel differences. There is no remote driver or store publishing step.
 
 ```sh
 moon fmt --check
 moon check --deny-warn --target native
 moon prove
 moon test --target native
-tests/smoke.sh "$(command -v tide-android)"  # append --apk for the local build test
+tests/smoke.sh "$(command -v tide-android)"  # add --apk for Views or --compose-apk for both builds
 tests/device.sh  # JDK 17 on PATH, jq, base64 and timeout. No phone required.
 ```
 

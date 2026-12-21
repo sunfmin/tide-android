@@ -1,8 +1,8 @@
 ///|
-async fn android(dir : String, action : String) -> String? {
+async fn android(dir : String, action : String, ui~ : String = "") -> String? {
   let result = @process.run(
     "bash",
-    ["-c", android_script, "tide-android", action],
+    ["-c", android_script, "tide-android", action, ui],
     cwd=dir,
     stdin=Empty,
     stdout=Collect,
@@ -22,19 +22,22 @@ async fn android(dir : String, action : String) -> String? {
 }
 
 ///|
-async fn create_project(dir : String, id : String) -> Unit {
+async fn create_project(dir : String, id : String, ui : String) -> Unit {
   @fs.mkdir(dir)
   for part in ["assets", "src", "res", "res/drawable", "res/values"] {
     @fs.mkdir(dir + "/" + part)
   }
-  for item in starter {
-    let (path, content) = item
-    let text = if path == "AndroidManifest.xml" {
-      content.replace_all(old="local.tide.walk", new=id)
-    } else {
-      content
+  let sources = if ui == "compose" { compose_files } else { views_files }
+  for files in [common_files, sources] {
+    for (path, content) in files {
+      let text = match path {
+        "AndroidManifest.xml" =>
+          content.replace_all(old="local.tide.walk", new=id)
+        "build.gradle" => content.replace_all(old="local.tide.compose", new=id)
+        _ => content
+      }
+      @fs.write_text(dir + "/" + path, text, create_mode=CreateNew)
     }
-    @fs.write_text(dir + "/" + path, text, create_mode=CreateNew)
   }
 }
 
@@ -102,7 +105,14 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
   if dir.trim().is_empty() {
     return @core.Answer::usage("empty directory")
   }
-  if request is New(id~, ..) {
+  if request is New(id~, ui~, ..) {
+    let id = if !id.is_empty() {
+      id
+    } else if ui == "compose" {
+      "local.tide.compose"
+    } else {
+      "local.tide.walk"
+    }
     if !@graph.valid_package(id) {
       return @core.Answer::usage("invalid application ID: " + id, command="new")
     }
@@ -113,7 +123,7 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
         "Choose a new directory",
       )
     }
-    create_project(dir, id)
+    create_project(dir, id, ui)
   }
   let fix = "Check " + dir + "/assets/app.json and " + dir + "/scenarios.json"
   let (app, cases) : (@graph.App, Array[@graph.Scenario]) = try {
@@ -159,8 +169,8 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
 pub async fn handle(request : @core.Request) -> @core.Answer {
   try {
     match request {
-      Doctor => {
-        let problem = android(".", "doctor") catch {
+      Doctor(ui~) => {
+        let problem = android(".", "doctor", ui~) catch {
           err => Some(err.to_string())
         }
         if problem is Some(finding) {
@@ -208,6 +218,7 @@ async fn device(
       baseline,
       runner_source,
       frames_source,
+      compose_runner_source,
     ],
     cwd=dir,
     stdin=Empty,

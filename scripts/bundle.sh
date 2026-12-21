@@ -9,20 +9,31 @@ literal() {
     sed 's/^/    #|/'
     printf '    #|\n  )'
 }
-{
-    printf '///|\nlet starter : Array[(String, String)] = [\n'
-    for file in .gitignore AndroidManifest.xml assets/app.json scenarios.json src/MainActivity.java \
-            res/drawable/bay.xml res/drawable/icon.xml res/values/styles.xml; do
+files() {
+    printf '///|\nlet %s : Array[(String, String)] = [\n' "$1"
+    dir=$2
+    shift 2
+    for file do
         printf '  ("%s",\n' "$file"
-        literal < "template/$file"
+        literal < "$dir/$file"
         printf '),\n'
     done
-    printf ']\n///|\nlet android_script : String =\n'
+    printf ']\n'
+}
+{
+    files common_files template assets/app.json scenarios.json \
+        res/drawable/bay.xml res/drawable/icon.xml res/values/styles.xml
+    files views_files template .gitignore AndroidManifest.xml src/MainActivity.java
+    files compose_files templates/compose .gitignore AndroidManifest.xml \
+        TestManifest.xml gradle.properties settings.gradle build.gradle src/MainActivity.kt
+    printf '///|\nlet android_script : String =\n'
     literal < host/android.sh
     printf '\n///|\nlet device_script : String =\n'
     literal < host/device.sh
     printf '\n///|\nlet runner_source : String =\n'
     literal < host/DeviceRunner.java
+    printf '\n///|\nlet compose_runner_source : String =\n'
+    literal < host/ComposeRunner.kt
     printf '\n///|\nlet frames_source : String =\n'
     literal < host/Frames.java
     printf '\n///|\nlet preview_template : String =\n'

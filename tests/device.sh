@@ -59,6 +59,10 @@ cat > adb <<'STUB'
 case "$*" in
     devices) printf 'List of devices attached\nfirst device\nsecond device\nthird offline\n' ;;
     '-s second shell am get-current-user') echo 0 ;;
+    '-s second install -r --user 0 sample.apk') echo "adb: failed to install sample.apk: ${DETAIL:-}"; exit 1 ;;
+    '-s second wait-for-device') exit 0 ;;
+    '-s second shell pm path --user 0 org.example.sample') echo 'package:/data/app/~~aA91==/org.example.sample-_/base.apk' ;;
+    '-s second shell sha256sum /data/app/~~aA91==/org.example.sample-_/base.apk') sha256sum installed.apk ;;
     *) echo "Unexpected command $*" >&2; exit 99 ;;
 esac
 STUB
@@ -71,4 +75,14 @@ if (device_prepare third "") 2>problem; then fail "offline target"; fi
 grep -q 'unavailable' problem
 device_prepare second ""
 [[ ${target[*]} == "adb -s second" && $phone_user == 0 ]]
+if command -v sha256sum >/dev/null; then
+    echo expected > sample.apk
+    echo stale > installed.apk
+    if install_apk sample.apk org.example.sample 2>problem; then fail "stale installed APK"; fi
+    cp sample.apk installed.apk
+    install_apk sample.apk org.example.sample 2>problem
+    if DETAIL='Failure [INSTALL_FAILED_USER_RESTRICTED]' install_apk sample.apk org.example.sample 2>problem; then
+        fail "explicitly denied install"
+    fi
+fi
 echo 'Device selection, frame transport, pixel comparison and offline gallery passed.'

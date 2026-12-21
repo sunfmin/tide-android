@@ -71,8 +71,8 @@ pub impl @help.Table for Refusal
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Request {
-  Doctor
-  New(dir~ : String, id~ : String)
+  Doctor(ui~ : String)
+  New(dir~ : String, ui~ : String, id~ : String)
   Check(dir~ : String)
   Replay(dir~ : String)
   Preview(dir~ : String)

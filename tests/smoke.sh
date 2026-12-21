@@ -18,6 +18,20 @@ refuse() {
 grep -q 'package="org.example.tide"' "$project/AndroidManifest.xml"
 "$cli" check "$project"
 "$cli" replay "$project" | grep -F '["home","coast","home","forest","byhill","home"]'
+compose="$work/Compose project"
+"$cli" new "$compose" --ui compose --id org.example.compose
+test -f "$compose/src/MainActivity.kt" && test ! -e "$compose/src/MainActivity.java"
+grep -q "applicationId 'org.example.compose'" "$compose/build.gradle"
+cmp "$compose/assets/app.json" "$project/assets/app.json"
+cmp "$compose/scenarios.json" "$project/scenarios.json"
+cmp <("$cli" replay "$compose") <("$cli" replay "$project")
+"$cli" new "$work/default" --ui compose
+grep -q "applicationId 'local.tide.compose'" "$work/default/build.gradle"
+refuse 'usage' new "$work/unknown" --ui unknown
+test ! -e "$work/unknown"
+refuse 'invalid application ID' new "$work/bad-compose" --ui compose --id 'bad.package!'
+test ! -e "$work/bad-compose"
+"$cli" doctor --ui compose | grep -F '"findings"'
 refuse 'Already exists' new "$project"
 refuse 'invalid application ID' new "$work/bad" --id 'a...b'
 test ! -e "$work/bad"
@@ -31,7 +45,12 @@ test ! -e "$project/build/app-debug.apk"
 printf '[{"name":"a","name":"b","steps":[]}]\n' > "$project/scenarios.json"
 refuse 'invalid_project' check "$project"
 cp "$work/good.json" "$project/scenarios.json"
-if [[ ${2:-} == --apk ]]; then
+if [[ ${2:-} == --apk || ${2:-} == --compose-apk ]]; then
     "$cli" build "$project"
     test -s "$project/build/app-debug.apk"
+fi
+if [[ ${2:-} == --compose-apk ]]; then
+    "$cli" build "$compose"
+    test -s "$compose/build/app-debug.apk"
+    test ! -e "$compose/build/tide-test.apk"
 fi

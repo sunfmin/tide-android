@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application' version '8.5.2'
+    id 'org.jetbrains.kotlin.android' version '1.9.24'
+}
+
+android {
+    namespace 'dev.tide.walk'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'local.tide.compose'
+        testApplicationId "${applicationId}.tidetest"
+        testInstrumentationRunner 'dev.tide.test.ComposeRunner'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+            assets.srcDirs = ['assets']
+        }
+        // Tide supplies a private temporary source directory for device runs.
+        if (project.hasProperty('tideTestDir')) {
+            androidTest {
+                manifest.srcFile 'TestManifest.xml'
+                java.srcDirs = [new File(project.tideTestDir, 'testsrc')]
+                assets.srcDirs = [new File(project.tideTestDir, 'spec')]
+            }
+        }
+    }
+    buildFeatures { compose true }
+    composeOptions { kotlinCompilerExtensionVersion '1.5.14' }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity-compose:1.9.0'
+    implementation 'androidx.compose.foundation:foundation:1.6.8'
+    implementation 'androidx.compose.ui:ui:1.6.8'
+}

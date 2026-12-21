@@ -29,7 +29,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /** Runs only in the target's process, from a separate, same-signed test APK. */
-public final class DeviceRunner extends Instrumentation {
+public class DeviceRunner extends Instrumentation {
     private Activity activity;
     private JSONObject app;
     private String position = "launch";
@@ -61,7 +61,7 @@ public final class DeviceRunner extends Instrumentation {
         if (!valid) throw new IllegalStateException(detail);
     }
 
-    private ViewGroup root() {
+    protected final ViewGroup root() {
         return (ViewGroup)activity.findViewById(android.R.id.content);
     }
 
@@ -78,6 +78,10 @@ public final class DeviceRunner extends Instrumentation {
     private void check(String id) throws Exception {
         JSONObject scene = app.getJSONObject("scenes").getJSONObject(id);
         require(activity.hasWindowFocus(), "app window lost focus");
+        checkScene(id, scene);
+    }
+
+    protected void checkScene(String id, JSONObject scene) throws Exception {
         View child = root().getChildAt(0);
         Object tag = child == null ? null : child.getTag();
         if (tag != null) {
@@ -129,12 +133,25 @@ public final class DeviceRunner extends Instrumentation {
         }
     }
 
+    protected void reveal(String id) {
+        View v = root().findViewWithTag(id);
+        require(v instanceof Button && v.isEnabled(), "missing button " + id);
+        v.requestRectangleOnScreen(new Rect(0, 0, v.getWidth(), v.getHeight()), true);
+    }
+
+    protected float[] center(String id) {
+        View v = root().findViewWithTag(id);
+        Rect visible = new Rect();
+        require(v != null && v.getLocalVisibleRect(visible), "button offscreen: " + id);
+        int[] origin = new int[2];
+        v.getLocationInWindow(origin);
+        return new float[]{origin[0] + visible.centerX(), origin[1] + visible.centerY()};
+    }
+
     private void tap(final String id) throws Exception {
         ui(new Callable<Void>() {
             public Void call() {
-                View v = root().findViewWithTag(id);
-                require(v instanceof Button && v.isEnabled(), "missing button " + id);
-                v.requestRectangleOnScreen(new Rect(0, 0, v.getWidth(), v.getHeight()), true);
+                reveal(id);
                 return null;
             }
         });
@@ -142,16 +159,12 @@ public final class DeviceRunner extends Instrumentation {
         // Dispatch within this activity only. No display-wide coordinates or shell input.
         ui(new Callable<Void>() {
             public Void call() {
-                View v = root().findViewWithTag(id);
-                Rect visible = new Rect();
-                require(activity.hasWindowFocus() && v != null && v.getLocalVisibleRect(visible),
-                        "button offscreen or app lost focus: " + id);
-                int[] origin = new int[2];
-                v.getLocationInWindow(origin);
+                require(activity.hasWindowFocus(), "app lost focus: " + id);
+                float[] point = center(id);
                 long t = SystemClock.uptimeMillis();
                 for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
                     MotionEvent event = MotionEvent.obtain(t, SystemClock.uptimeMillis(), action,
-                            origin[0] + visible.centerX(), origin[1] + visible.centerY(), 0);
+                            point[0], point[1], 0);
                     try { require(activity.dispatchTouchEvent(event), "unhandled touch: " + id); }
                     finally { event.recycle(); }
                 }

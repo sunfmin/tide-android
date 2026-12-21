@@ -23,19 +23,20 @@ impl @help.Command for Command with fn help(self) {
         "new",
         group=by_the_agent,
         text=(
-          #|Create an editable Java/Android Views project in a new directory. Returns its path and starter scene counts. Existing directories are refused.
+          #|Create an editable Android project in a new directory. Choose Java Views (default) or Kotlin with Jetpack Compose. Returns its path and starter scene counts. Existing directories are refused.
           #|
-          #|Edit assets/app.json (name, start and scenes by ID). Each scene has a kicker, title, body and actions. Give each action an id, label and to (target scene ID). Use simple ASCII IDs. Edit scenarios.json to describe paths from start, each with a name and steps of tap (action ID) and expect (scene ID). Keep the native view in src/MainActivity.java.
+          #|Edit assets/app.json (name, start and scenes by ID). Each scene has a kicker, title, body and actions. Give each action an id, label and to (target scene ID). Use simple ASCII IDs. Edit scenarios.json to describe paths from start, each with a name and steps of tap (action ID) and expect (scene ID). Edit native layout in src/MainActivity.java or src/MainActivity.kt.
           #|
           #|Use a different application ID for each app you want installed alongside another.
         ),
         args=[
           directory(),
+          ui_option(),
           @help.Arg::option(
             "id",
             field=Text,
-            help="Android application ID, lowercase segments separated by dots.",
-            default="local.tide.walk",
+            help="Android application ID. Defaults to local.tide.walk for Views or local.tide.compose for Compose.",
+            default="",
           ),
         ],
       )
@@ -49,11 +50,11 @@ impl @help.Command for Command with fn help(self) {
       )
     Preview =>
       project_command(
-        "preview", "Replace the single Tide preview in Omalauncher's app drawer with a snapshot of the validated graph. Returns the .owl path and owl-check output. Uses the built-in view, independent of changes to Java. Re-run after edits.",
+        "preview", "Replace the single Tide preview in Omalauncher's app drawer with a snapshot of the validated graph. Returns the .owl path and owl-check output. Uses the built-in view, independent of changes to Java or Kotlin. Re-run after edits.",
       )
     Build =>
       project_command(
-        "build", "Replay first, then compile and verify a debug-signed APK in build/app-debug.apk. Requires Bash, JDK 17 and Android SDK (ANDROID_HOME, platform 34 and build-tools 34.0.0, or point TIDE_ANDROID_BUILD_TOOLS to a build-tools directory), or an ARM tools bundle (TIDE_ANDROID_TOOLS). Does not install or publish. Returns APK path and replay results.",
+        "build", "Replay first, then compile and verify a debug-signed APK in build/app-debug.apk. Requires Bash, JDK 17 and Android SDK (ANDROID_HOME, platform 34 and build-tools 34.0.0), or an ARM tools bundle (TIDE_ANDROID_TOOLS) for Views. Compose runs the project's Gradle scripts and requires Gradle 8.7 plus the SDK. Use trusted projects only. Does not install or publish. Returns APK path and replay results.",
       )
     Device =>
       @help.CommandHelp::new(
@@ -87,10 +88,11 @@ impl @help.Command for Command with fn help(self) {
         "doctor",
         group=by_the_agent,
         text=(
-          #|Check for the Android build tools. Project generation, checking and replay work without an SDK.
+          #|Check for the selected Android build tools. This checks local files and commands. Project generation, checking and replay work without an SDK.
           #|
           #|Answers `{"findings": [{"finding": "…", "fix": "…"}]}`, empty when there is nothing to fix.
         ),
+        args=[ui_option()],
       )
     Help =>
       @help.CommandHelp::new(
@@ -115,7 +117,7 @@ fn manual() -> @help.Help[Command] {
   @help.Help::new(
     @core.binary,
     text=(
-      #|Create small, interactive Android prototypes with a shared scene graph for local replay, launcher preview and native Android Views.
+      #|Create small, interactive Android prototypes with a shared scene graph for local replay, launcher preview, Android Views and Jetpack Compose.
       #|
       #|Every command answers one JSON object on stdout. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
@@ -216,6 +218,20 @@ fn value(args : @argparse.Matches, name : String) -> String {
 ///|
 fn directory() -> @help.Arg {
   @help.Arg::positional("dir", field=Text, help="Project directory, e.g. Walk.")
+}
+
+///|
+fn ui_option() -> @help.Arg {
+  @help.Arg::option(
+    "ui",
+    field=Text,
+    help="Native Android UI toolkit.",
+    default="views",
+    values=[
+      ("views", "Java and Android Views"),
+      ("compose", "Kotlin and Jetpack Compose"),
+    ],
+  )
 }
 
 ///|
