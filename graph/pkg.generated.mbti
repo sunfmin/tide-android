@@ -48,6 +48,13 @@ pub(all) struct Step {
   expect : String
 }
 
+pub struct TodoProject {
+  // private fields
+}
+pub fn TodoProject::counts(Self) -> (Int32, Int32)
+pub fn TodoProject::read(@json.Json, @json.Json) -> Self raise
+pub fn TodoProject::replay(Self) -> Result[(FixedArray[@core.Trace], String), String]
+
 // Type aliases
 
 // Traits

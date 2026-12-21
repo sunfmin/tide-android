@@ -62,7 +62,7 @@ if [[ $1 == device ]]; then
         light|dark|large) [[ $ui == compose ]] || die "Display overrides require Compose" ;;
         *) die "Unknown display variant" ;;
     esac
-    device_prepare "$2" "$3"
+    device_prepare "$2" "$3" </dev/null
 fi
 [[ ! -L build ]] || die "Refusing symlink build/"
 mkdir -p build
@@ -70,7 +70,8 @@ work=$(mktemp -d "$PWD/build/.tide.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 if [[ $1 == device ]]; then
     mkdir "$work/spec" "$work/testsrc"
-    cp scenarios.json "$work/spec/scenarios.json"
+    cat > "$work/spec/scenarios.json"
+    jq -e 'type == "array" and length > 0' "$work/spec/scenarios.json" >/dev/null || die "No device scenarios"
     printf '%s\n' "$4" > "$work/testsrc/DeviceRunner.java"
     printf '%s\n' "$5" > "$work/Frames.java"
     if [[ $ui == compose ]]; then printf '%s\n' "$6" > "$work/testsrc/ComposeRunner.kt"; fi

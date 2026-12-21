@@ -92,6 +92,7 @@ if command -v sha256sum >/dev/null; then
     if install_apk sample.apk org.example.sample 2>problem; then fail "stale installed APK"; fi
     cp sample.apk installed.apk
     install_apk sample.apk org.example.sample 2>problem
+    DETAIL=$'\nerror: protocol fault (status 17 03 03 00?!)' install_apk sample.apk org.example.sample 2>problem
     if DETAIL='Failure [INSTALL_FAILED_USER_RESTRICTED]' install_apk sample.apk org.example.sample 2>problem; then
         fail "explicitly denied install"
     fi

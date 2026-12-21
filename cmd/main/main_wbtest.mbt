@@ -55,7 +55,7 @@ async test "doctor answers its findings, exit 0" {
 async test "--version names the binary and its stamped version" {
   let (code, out, err) = run(["--version"])
   assert_eq((code, err), (0, ""))
-  assert_true(out.has_prefix("\{@core.binary} 0.3.0"), msg=out)
+  assert_true(out.has_prefix("\{@core.binary} 0.4.0"), msg=out)
 }
 
 ///|
@@ -131,9 +131,13 @@ async test "core/request.mbt is what the manual generates" {
 ///|
 test "both native starters share one request with Views as the default" {
   let old : @core.Request = @json.from_json({ "command": "new", "dir": "Walk" })
-  assert_eq(old, @core.Request::New(dir="Walk", ui="views", id=""))
+  assert_eq(
+    old,
+    @core.Request::New(dir="Walk", ui="auto", template="walk", id=""),
+  )
   let compose = @core.Request::New(
     dir="My App",
+    template="todo",
     ui="compose",
     id="org.example.walk",
   )

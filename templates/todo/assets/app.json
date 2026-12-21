@@ -1,0 +1,17 @@
+{
+  "kind": "todo",
+  "name": "Tide 待办",
+  "start": "list",
+  "scenes": {
+    "list": {"title": "我的清单"},
+    "create": {"title": "新建待办"},
+    "edit": {"title": "编辑待办"},
+    "confirm": {"title": "删除这条待办？"},
+    "error": {"title": "暂时无法读取清单"}
+  },
+  "items": [
+    {"id": 1, "title": "给阳台的薄荷浇水", "done": false},
+    {"id": 2, "title": "整理周末的照片", "done": false},
+    {"id": 3, "title": "去图书馆还书", "done": true}
+  ]
+}

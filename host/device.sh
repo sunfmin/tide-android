@@ -32,6 +32,7 @@ device_test() {
     test_pkg=$package.tidetest
     if [[ $ui == compose ]]; then
         runner=ComposeRunner
+        if [[ -f test/TodoRunner.kt ]]; then runner=TodoRunner; fi
     else
         views_test_apk "$test_pkg" "$package"
     fi
@@ -65,7 +66,8 @@ install_apk() {
         return 0
     fi
     printf '%s\n' "$result" >&2
-    [[ $result =~ failed\ to\ install\ [^:]+:[[:space:]]*$ ]] || return 1
+    local interrupted='failed to install [^:]+:[[:space:]]*(error: protocol fault \(status [0-9A-Fa-f ?!]+\))?[[:space:]]*$'
+    [[ $result =~ $interrupted ]] || return 1
     command -v sha256sum >/dev/null || return 1
     timeout 12 "${target[@]}" wait-for-device >/dev/null || return 1
     remote=$(timeout 10 "${target[@]}" shell pm path --user "$phone_user" "$package" | tr -d '\r') || return 1
@@ -76,11 +78,11 @@ install_apk() {
 }
 
 run_device() {
-    local baseline=$1 package=$2 test_pkg=$3 runner=$4 apk=$5 run expected rc message
+    local baseline=$1 package=$2 test_pkg=$3 runner=$4 apk=$5 run expected rc
     javac -encoding UTF-8 -proc:none -d "$work" "$work/Frames.java"
     jq -n --slurpfile cases "$work/spec/scenarios.json" --slurpfile app assets/app.json '
         [$cases[0] | to_entries[] | .key as $index | .value as $case |
-         ([{expect:$app[0].start,tap:null}] + $case.steps) | to_entries[] |
+         ([{expect:(if $app[0].kind == "todo" then $case.start else $app[0].start end),tap:null}] + $case.steps) | to_entries[] |
          {scenario:$case.name,caseIndex:$index,step:.key,tap:.value.tap,scene:.value.expect}]
     ' > "$work/plan"
     expected=$(jq length "$work/plan")
@@ -97,6 +99,11 @@ run_device() {
     rc=0
     timeout "$((60+expected*15))" "${target[@]}" shell am instrument --user "$phone_user" -w -r \
         -e tide_variant "$variant" "$test_pkg/dev.tide.test.$runner" > "$work/wire" || rc=$?
+    finish_run "$run" "$package" "$baseline" "$expected" "$rc"
+}
+
+finish_run() {
+    local run=$1 package=$2 baseline=$3 expected=$4 rc=$5 message
     if ! java -Djava.awt.headless=true -cp "$work" Frames "$run" "$baseline" "$expected" \
         < "$work/wire" > "$work/frames" 2> "$work/problem"; then
         rc=1

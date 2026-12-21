@@ -8,7 +8,7 @@ pub(all) enum Request {
   /// `doctor`, as `--help` says.
   Doctor(ui~ : String)
   /// `new`, as `--help` says.
-  New(dir~ : String, ui~ : String, id~ : String)
+  New(dir~ : String, template~ : String, ui~ : String, id~ : String)
   /// `check`, as `--help` says.
   Check(dir~ : String)
   /// `replay`, as `--help` says.
@@ -27,8 +27,8 @@ pub(all) enum Request {
 pub impl ToJson for Request with fn to_json(self) {
   match self {
     Doctor(ui~) => @help.tagged("doctor", [("ui", ToJson::to_json(ui))])
-    New(dir~, ui~, id~) =>
-      @help.tagged("new", [("dir", ToJson::to_json(dir)), ("ui", ToJson::to_json(ui)), ("id", ToJson::to_json(id))])
+    New(dir~, template~, ui~, id~) =>
+      @help.tagged("new", [("dir", ToJson::to_json(dir)), ("template", ToJson::to_json(template)), ("ui", ToJson::to_json(ui)), ("id", ToJson::to_json(id))])
     Check(dir~) => @help.tagged("check", [("dir", ToJson::to_json(dir))])
     Replay(dir~) => @help.tagged("replay", [("dir", ToJson::to_json(dir))])
     Preview(dir~) => @help.tagged("preview", [("dir", ToJson::to_json(dir))])
@@ -46,7 +46,7 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
   let request : Request = match (fields.command(), fields.verb()) {
     ("doctor", None) => Doctor(ui=fields.or("ui", "views"))
     ("new", None) =>
-      New(dir=fields.need("dir"), ui=fields.or("ui", "views"), id=fields.or("id", ""))
+      New(dir=fields.need("dir"), template=fields.or("template", "walk"), ui=fields.or("ui", "auto"), id=fields.or("id", ""))
     ("check", None) => Check(dir=fields.need("dir"))
     ("replay", None) => Replay(dir=fields.need("dir"))
     ("preview", None) => Preview(dir=fields.need("dir"))

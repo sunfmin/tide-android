@@ -1,6 +1,7 @@
 import {
   "tide-android/core",
   "tide-android/graph",
+  "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
   "moonbitlang/core/env",

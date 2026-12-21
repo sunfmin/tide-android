@@ -36,6 +36,23 @@ test ! -e "$work/unknown"
 refuse 'invalid application ID' new "$work/bad-compose" --ui compose --id 'bad.package!'
 test ! -e "$work/bad-compose"
 "$cli" doctor --ui compose | grep -F '"findings"'
+todo="$work/My tasks"
+"$cli" new "$todo" --template todo --id org.example.tasks
+grep -q "applicationId 'org.example.tasks'" "$todo/build.gradle"
+grep -q "namespace 'dev.tide.todo'" "$todo/build.gradle"
+test -f "$todo/src/TodoModel.kt"
+test -f "$todo/test/TodoRunner.kt"
+test ! -e "$todo/src/MainActivity.java"
+"$cli" check "$todo" | grep -F '"scenarios":7'
+"$cli" replay "$todo" | grep -F '["error","list"]'
+refuse 'requires Compose' new "$work/unsupported" --template todo --ui views
+test ! -e "$work/unsupported"
+cp "$todo/scenarios.json" "$work/tasks.json"
+sed 's/"count": 4/"count": 5/' "$work/tasks.json" > "$todo/scenarios.json"
+refuse 'expected count 5, got 4' replay "$todo"
+refuse 'replay_failed' device "$todo" --serial nonexistent
+test ! -e "$todo/build"
+cp "$work/tasks.json" "$todo/scenarios.json"
 refuse 'Display overrides require a Compose project' device "$project" --variant dark
 refuse 'usage' device "$compose" --variant unknown
 refuse 'Already exists' new "$project"
@@ -59,4 +76,7 @@ if [[ ${2:-} == --compose-apk ]]; then
     "$cli" build "$compose"
     test -s "$compose/build/app-debug.apk"
     test ! -e "$compose/build/tide-test.apk"
+    "$cli" build "$todo"
+    test -s "$todo/build/app-debug.apk"
+    test ! -e "$todo/build/tide-test.apk"
 fi

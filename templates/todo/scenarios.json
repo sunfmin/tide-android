@@ -1,0 +1,39 @@
+[
+  {"name": "create-item", "steps": [
+    {"tap": "add", "expect": "create", "check": {"saveEnabled": false}},
+    {"input": "title", "text": "  预约周六的羽毛球场  ", "expect": "create", "check": {"saveEnabled": true}},
+    {"tap": "save", "expect": "list", "check": {"count": 4, "id": 4, "title": "预约周六的羽毛球场", "done": false}}
+  ]},
+  {"name": "edit-item", "steps": [
+    {"tap": "edit-3", "expect": "edit", "check": {"draft": "去图书馆还书"}},
+    {"input": "title", "text": "把旅行手册还给图书馆", "expect": "edit"},
+    {"tap": "save", "expect": "list", "check": {"count": 3, "id": 3, "title": "把旅行手册还给图书馆", "done": true}}
+  ]},
+  {"name": "complete-item", "steps": [
+    {"tap": "toggle-1", "expect": "list", "check": {"id": 1, "done": true}},
+    {"tap": "done", "expect": "list", "check": {"visible": [1, 3]}},
+    {"tap": "toggle-1", "expect": "list", "check": {"id": 1, "done": false, "visible": [3]}},
+    {"tap": "open", "expect": "list", "check": {"visible": [1, 2]}},
+    {"tap": "all", "expect": "list", "check": {"visible": [1, 2, 3]}}
+  ]},
+  {"name": "delete-item", "steps": [
+    {"tap": "edit-2", "expect": "edit"},
+    {"tap": "delete", "expect": "confirm"},
+    {"tap": "keep", "expect": "edit", "check": {"count": 3}},
+    {"tap": "delete", "expect": "confirm"},
+    {"tap": "remove", "expect": "list", "check": {"count": 2, "absent": 2, "visible": [1, 3]}}
+  ]},
+  {"name": "cancel-edit", "steps": [
+    {"tap": "edit-1", "expect": "edit"},
+    {"input": "title", "text": "   ", "expect": "edit", "check": {"saveEnabled": false}},
+    {"tap": "cancel", "expect": "list", "check": {"id": 1, "title": "给阳台的薄荷浇水"}}
+  ]},
+  {"name": "first-task", "fixture": "empty", "steps": [
+    {"tap": "add", "expect": "create"},
+    {"input": "title", "text": "散步 20 分钟", "expect": "create"},
+    {"tap": "save", "expect": "list", "check": {"count": 1, "id": 1, "title": "散步 20 分钟"}}
+  ]},
+  {"name": "recover-load", "fixture": "loadError", "steps": [
+    {"tap": "retry", "expect": "list", "check": {"count": 3, "visible": [1, 2, 3]}}
+  ]}
+]

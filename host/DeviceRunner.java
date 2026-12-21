@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 public class DeviceRunner extends Instrumentation {
     private Activity activity;
     private JSONObject app;
+    protected JSONObject expectedState;
     private String position = "launch";
     private int frames;
     protected String variant = "system";
@@ -145,6 +146,10 @@ public class DeviceRunner extends Instrumentation {
         waitForIdleSync();
     }
 
+    protected void input(String field, String text) throws Exception {
+        throw new IllegalStateException("Unsupported input field " + field);
+    }
+
     protected float[] center(String id) {
         View v = root().findViewWithTag(id);
         Rect visible = new Rect();
@@ -186,9 +191,7 @@ public class DeviceRunner extends Instrumentation {
         sendStatus(1, b);
     }
 
-    private void capture() throws Exception {
-        waitForIdleSync();
-        SystemClock.sleep(220);
+    private Bitmap copyContent() throws Exception {
         final java.util.concurrent.ArrayBlockingQueue<Integer> result =
                 new java.util.concurrent.ArrayBlockingQueue<>(1);
         Bitmap bmp = ui(new Callable<Bitmap>() {
@@ -208,6 +211,29 @@ public class DeviceRunner extends Instrumentation {
         });
         Integer code = result.poll(5, TimeUnit.SECONDS);
         require(code != null && code == PixelCopy.SUCCESS, "PixelCopy error " + code);
+        return bmp;
+    }
+
+    private void capture() throws Exception { capture(false); }
+
+    private void capture(boolean inPlace) throws Exception {
+        waitForIdleSync();
+        SystemClock.sleep(inPlace ? 420 : 240);
+        Bitmap bmp = copyContent();
+        // In-place actions retain the original control while its ripple fades.
+        // Require successive identical renders. Do not mask or tolerate any pixels.
+        if (inPlace) {
+            long end = SystemClock.uptimeMillis() + 3000;
+            int stable = 0;
+            while (stable < 2) {
+                require(SystemClock.uptimeMillis() < end, "window still changing after action");
+                SystemClock.sleep(120);
+                Bitmap next = copyContent();
+                stable = bmp.sameAs(next) ? stable + 1 : 0;
+                bmp.recycle();
+                bmp = next;
+            }
+        }
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         require(bmp.compress(Bitmap.CompressFormat.PNG, 100, png), "PNG encoding failed");
         bmp.recycle();
@@ -219,11 +245,15 @@ public class DeviceRunner extends Instrumentation {
 
     private void runCase(JSONObject scenario) throws Exception {
         String name = scenario.getString("name");
-        String current = app.getString("start");
+        boolean todo = "todo".equals(app.optString("kind"));
+        String current = todo ? scenario.getString("start") : app.getString("start");
+        expectedState = todo ? scenario.getJSONObject("state") : null;
         position = name + " start " + current;
         String pkg = getTargetContext().getPackageName();
-        Intent launch = new Intent(Intent.ACTION_MAIN).setClassName(pkg, "dev.tide.walk.MainActivity")
+        String activityName = todo ? "dev.tide.todo.MainActivity" : "dev.tide.walk.MainActivity";
+        Intent launch = new Intent(Intent.ACTION_MAIN).setClassName(pkg, activityName)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (todo) launch.putExtra("dev.tide.test.FIXTURE", scenario.getString("fixture"));
         if (!"system".equals(variant)) launch.putExtra("dev.tide.test.VARIANT", variant);
         activity = startActivitySync(launch);
         await(current);
@@ -233,10 +263,16 @@ public class DeviceRunner extends Instrumentation {
             JSONObject step = steps.getJSONObject(i);
             String action = step.getString("tap");
             position = name + " step " + (i+1) + ": " + current + "." + action + " -> " + step.getString("expect");
-            tap(action);
+            if (todo && "input:title".equals(action)) {
+                require(step.get("text") instanceof String, "input text must be a string");
+                input("title", step.getString("text"));
+            }
+            else tap(action);
+            expectedState = todo ? step.getJSONObject("state") : null;
+            boolean inPlace = current.equals(step.getString("expect"));
             current = step.getString("expect");
             await(current);
-            capture();
+            capture(inPlace);
         }
     }
 

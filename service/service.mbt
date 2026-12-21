@@ -22,7 +22,12 @@ async fn android(dir : String, action : String, ui~ : String = "") -> String? {
 }
 
 ///|
-async fn create_project(dir : String, id : String, ui : String) -> Unit {
+async fn create_project(
+  dir : String,
+  id : String,
+  ui : String,
+  template : String,
+) -> Unit {
   @fs.mkdir(dir)
   for part in ["assets", "src", "res", "res/drawable", "res/values"] {
     @fs.mkdir(dir + "/" + part)
@@ -30,13 +35,29 @@ async fn create_project(dir : String, id : String, ui : String) -> Unit {
   if ui == "compose" {
     @fs.mkdir(dir + "/res/values-night")
   }
-  let sources = if ui == "compose" { compose_files } else { views_files }
-  for files in [common_files, sources] {
+  if template == "todo" {
+    @fs.mkdir(dir + "/test")
+  }
+  let groups = if template == "todo" {
+    [gradle_files, todo_files]
+  } else if ui == "compose" {
+    [common_files, gradle_files, compose_files]
+  } else {
+    [common_files, views_files]
+  }
+  for files in groups {
     for (path, content) in files {
       let text = match path {
         "AndroidManifest.xml" =>
           content.replace_all(old="local.tide.walk", new=id)
-        "build.gradle" => content.replace_all(old="local.tide.compose", new=id)
+        "build.gradle" => {
+          let base = if template == "todo" {
+            content.replace_all(old="dev.tide.walk", new="dev.tide.todo")
+          } else {
+            content
+          }
+          base.replace_all(old="local.tide.compose", new=id)
+        }
         _ => content
       }
       @fs.write_text(dir + "/" + path, text, create_mode=CreateNew)
@@ -108,9 +129,22 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
   if dir.trim().is_empty() {
     return @core.Answer::usage("empty directory")
   }
-  if request is New(id~, ui~, ..) {
+  if request is New(id~, ui~, template~, ..) {
+    if template == "todo" && ui == "views" {
+      return @core.Answer::usage(
+        "Todo requires Compose. Omit --ui or use --ui compose",
+        command="new",
+      )
+    }
+    let ui = if template == "todo" || ui == "compose" {
+      "compose"
+    } else {
+      "views"
+    }
     let id = if !id.is_empty() {
       id
+    } else if template == "todo" {
+      "local.tide.todo"
     } else if ui == "compose" {
       "local.tide.compose"
     } else {
@@ -126,31 +160,58 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
         "Choose a new directory",
       )
     }
-    create_project(dir, id, ui)
+    create_project(dir, id, ui, template)
   }
   let fix = "Check " + dir + "/assets/app.json and " + dir + "/scenarios.json"
-  let (app, cases) : (@graph.App, Array[@graph.Scenario]) = try {
+  let (source, scenarios) = try {
     let data = @fs.read_text(dir + "/assets/app.json")
     let cases = @fs.read_text(dir + "/scenarios.json")
     (
-      @json.from_json(@json.parse(data, reject_duplicate_keys=true)),
-      @json.from_json(@json.parse(cases, reject_duplicate_keys=true)),
+      @json.parse(data, reject_duplicate_keys=true),
+      @json.parse(cases, reject_duplicate_keys=true),
     )
   } catch {
     err => return @core.Answer::refuse(Invalid, err.to_string(), fix)
   }
-  if app.validate(cases) is Some(message) {
-    return @core.Answer::refuse(Invalid, message, fix)
-  }
-  if request is (New(..) | Check(..)) {
-    return Project(dir~, scenes=app.scenes.length(), scenarios=cases.length())
-  }
-  if request is Preview(..) {
-    return preview(app)
-  }
-  let paths = match app.replay(cases) {
-    Ok(result) => result
-    Err(reason) => return @core.Answer::refuse(Mismatch, reason, fix)
+  let (paths, plan) = if source is Object(spec) &&
+    spec.get("kind") is Some(String("todo")) {
+    let todo = @graph.TodoProject::read(source, scenarios) catch {
+      err => return @core.Answer::refuse(Invalid, err.to_string(), fix)
+    }
+    if request is (New(..) | Check(..)) {
+      let (scenes, scenarios) = todo.counts()
+      return Project(dir~, scenes~, scenarios~)
+    }
+    if request is Preview(..) {
+      return @core.Answer::usage(
+        "The Todo editor uses native controls. Run tide-android device for a fixture preview",
+        command="preview",
+      )
+    }
+    match todo.replay() {
+      Ok(result) => result
+      Err(reason) => return @core.Answer::refuse(Mismatch, reason, fix)
+    }
+  } else {
+    let (app, cases) : (@graph.App, Array[@graph.Scenario]) = (
+      @json.from_json(source),
+      @json.from_json(scenarios),
+    ) catch {
+      err => return @core.Answer::refuse(Invalid, err.to_string(), fix)
+    }
+    if app.validate(cases) is Some(message) {
+      return @core.Answer::refuse(Invalid, message, fix)
+    }
+    if request is (New(..) | Check(..)) {
+      return Project(dir~, scenes=app.scenes.length(), scenarios=cases.length())
+    }
+    if request is Preview(..) {
+      return preview(app)
+    }
+    match app.replay(cases) {
+      Ok(result) => (result, scenarios.stringify())
+      Err(reason) => return @core.Answer::refuse(Mismatch, reason, fix)
+    }
   }
   if request is Device(serial~, baseline~, variant~, ..) {
     if variant != "system" && !@fs.exists(dir + "/src/MainActivity.kt") {
@@ -159,7 +220,7 @@ async fn project(request : @core.Request, dir : String) -> @core.Answer {
         command="device",
       )
     }
-    return device(dir, serial, baseline, variant)
+    return device(dir, serial, baseline, variant, plan)
   }
   if request is Build(..) {
     if android(dir, "build") is Some(reason) {
@@ -216,27 +277,44 @@ async fn device(
   serial : String,
   baseline : String,
   variant : String,
+  plan : String,
 ) -> @core.Answer {
-  let result = @process.run(
-    "bash",
-    [
-      "-c",
-      device_script + "\n" + android_script,
-      "tide-android",
-      "device",
-      serial,
-      baseline,
-      runner_source,
-      frames_source,
-      compose_runner_source,
-      variant,
-    ],
-    cwd=dir,
-    stdin=Empty,
-    stdout=Collect,
-    stderr=Collect,
-    accepted_exit_code=_ => true,
-  )
+  // Stream the validated test plan to the private test APK staging directory.
+  // Large fixtures must not be truncated by the platform's argv size limit.
+  let mut ran : @process.ProcessResult? = None
+  @async.with_task_group() <| group => {
+    let (reader, writer) = @process.write_to_process()
+    defer reader.close()
+    group.spawn_bg() <| () => {
+      defer writer.close()
+      writer.write(@utf8.encode(plan))
+    }
+    ran = Some(
+      @process.run(
+        "bash",
+        [
+          "-c",
+          device_script + "\n" + android_script,
+          "tide-android",
+          "device",
+          serial,
+          baseline,
+          runner_source,
+          frames_source,
+          compose_runner_source,
+          variant,
+        ],
+        cwd=dir,
+        stdin=Shared(reader),
+        stdout=Collect,
+        stderr=Collect,
+        accepted_exit_code=_ => true,
+      ),
+    )
+  }
+  guard ran is Some(result) else {
+    raise Failure("Missing Android device process result")
+  }
   if result.exit_code == 3 {
     let raw = @json.parse(result.stdout_text())
     if raw is Object(obj) &&

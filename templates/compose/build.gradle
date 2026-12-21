@@ -9,7 +9,7 @@ android {
     defaultConfig {
         applicationId 'local.tide.compose'
         testApplicationId "${applicationId}.tidetest"
-        testInstrumentationRunner 'dev.tide.test.ComposeRunner'
+        testInstrumentationRunner = file('test/TodoRunner.kt').isFile() ? 'dev.tide.test.TodoRunner' : 'dev.tide.test.ComposeRunner'
         minSdk 26
         targetSdk 34
         versionCode 1
@@ -27,6 +27,7 @@ android {
             androidTest {
                 manifest.srcFile 'TestManifest.xml'
                 java.srcDirs = [new File(project.tideTestDir, 'testsrc')]
+                if (file('test').isDirectory()) java.srcDir 'test'
                 assets.srcDirs = [new File(project.tideTestDir, 'spec')]
             }
         }

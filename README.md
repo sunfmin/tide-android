@@ -2,7 +2,7 @@
 
 Build small Android prototypes from a scene graph. A MoonBit CLI generates a Java Views or Kotlin Jetpack Compose project, checks its navigation, replays scenarios offline and runs native UI tests with screenshot comparison. Inspired by [tide-xcode](https://github.com/sunfmin/tide-xcode).
 
-用一份场景文件描述界面和按钮跳转。示例「山海一日」可以选择海岸线或山林线，查看详情，确认或重选。命令行可以离线验证这些流程，Omalauncher 可以直接预览。默认生成 Java Views 工程，加上 `--ui compose` 就能生成 Kotlin 和 Jetpack Compose 工程。
+默认示例「山海一日」演示页面跳转，加上 `--ui compose` 可以生成 Kotlin 和 Jetpack Compose 工程。`--template todo` 会创建可直接使用的 Android 待办应用，支持输入、编辑、勾选、筛选、删除确认和失败重试。命令行能离线验证预期状态，再用手机实际操作每个控件。
 
 <img src="docs/preview.png" width="255" alt="Omalauncher preview of 山海一日 with two route choices">
 
@@ -26,6 +26,22 @@ The starter has five scenes and three scenarios. Edit [assets/app.json](template
 
 For example, change the first scenario's second expectation from `bysea` to `byhill`. Replay will report `coast-round-trip step 2: coast.choose expected byhill, got bysea`. Build stops before compilation on any such failure. Restore the expectation before continuing.
 
+## Todo starter
+
+<img src="docs/todo.png" width="900" alt="Tide Todo on Android with a task list, an editable title and a completed task filter">
+
+```sh
+tide-android new todo-tide-android --template todo
+tide-android check todo-tide-android
+tide-android replay todo-tide-android
+tide-android build todo-tide-android
+tide-android device todo-tide-android
+```
+
+This template selects Compose automatically and uses `local.tide.todo` by default. Tap the circle to complete or reopen a task. Tap its title to edit or delete. Normal launches start empty and store tasks in private app preferences. Uninstalling or clearing app data removes that list. There is no account or network sync.
+
+The [fixture file](templates/todo/assets/app.json) supplies independent test data. Each [scenario](templates/todo/scenarios.json) begins with the sample list, an empty list or a simulated load error. The MoonBit [model](graph/todo.mbt) predicts the UI after every action. Instrumentation then sets text using Compose semantics, dispatches touches within the activity, and checks the visible order, titles, completion state, progress, active filter, editor text, save button and deletion target. The seven starter scenarios capture 30 frames. [Read the Todo test format](docs/todo.md).
+
 ## Kotlin, Jetpack Compose and Material 3
 
 <img src="docs/compose.png" width="900" alt="The same Android home screen in light mode, dark mode and at 150 percent font scale">
@@ -40,7 +56,7 @@ tide-android build Coast
 tide-android device Coast
 ```
 
-The two templates use identical JSON files. To try another UI, create a fresh project with a distinct app ID, copy over `assets/app.json` and `scenarios.json`, then rerun `check` and `replay`. The default app IDs are `local.tide.walk` for Views and `local.tide.compose` for Compose. Existing Java projects keep their original build path.
+Both Walk templates use identical JSON files. To try another UI, create a fresh Walk project with a distinct app ID, copy over `assets/app.json` and `scenarios.json`, then rerun `check` and `replay`. The default app IDs are `local.tide.walk` for Views and `local.tide.compose` for Compose. Existing Java projects keep their original build path.
 
 The Compose starter follows the system theme and font scale. Edit [WalkTheme.kt](templates/compose/src/WalkTheme.kt) for its Material 3 color schemes and typography, and [MainActivity.kt](templates/compose/src/MainActivity.kt) for the layout. The app uses separate day and night artwork, scrollable text, and Material buttons that can grow with their labels.
 
@@ -99,7 +115,7 @@ Only the debug Compose starter accepts display overrides. They affect the activi
 
 ## Scope and tests
 
-The CLI handles fixed screens and explicit button transitions. Replay checks the graph in memory. It cannot detect rendering issues or changes made only to native event handlers. Use `device` to test those handlers and compare static screens. Animated or changing content can introduce pixel differences. There is no remote driver or store publishing step.
+Walk supports fixed scenes and button transitions. Todo adds a reference model for list operations. Replay checks the model in memory. Use `device` to exercise native event handlers and compare screenshots. For in-place interactions, the runner waits for matching frames after the touch animation. Continuously changing content can still prevent exact comparison. The Omalauncher snapshot preview supports Walk. Todo uses its native editor on Android.
 
 ```sh
 moon fmt --check

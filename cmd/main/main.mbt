@@ -23,19 +23,39 @@ impl @help.Command for Command with fn help(self) {
         "new",
         group=by_the_agent,
         text=(
-          #|Create an editable Android project in a new directory. Choose Java Views (default) or Kotlin with Jetpack Compose. Returns its path and starter scene counts. Existing directories are refused.
+          #|Create an editable Android project in a new directory. Start with the Walk navigation demo or use --template todo for an interactive Compose task list with isolated test fixtures. Returns the project path and starter counts. Existing directories are refused.
           #|
           #|Edit assets/app.json (name, start and scenes by ID). Each scene has a kicker, title, body and actions. Give each action an id, label and to (target scene ID). Use simple ASCII IDs. Edit scenarios.json to describe paths from start, each with a name and steps of tap (action ID) and expect (scene ID). Edit native layout in src/MainActivity.java or src/MainActivity.kt.
           #|
-          #|Use a different application ID for each app you want installed alongside another.
+          #|The Todo starter includes task input, editing, completion, filtering, deletion and recovery. Edit assets/app.json to change its sample data. User tasks live separately on the device. Use a different application ID for each app you want installed alongside another.
         ),
         args=[
           directory(),
-          ui_option(),
+          @help.Arg::option(
+            "template",
+            field=Text,
+            help="Starter project.",
+            default="walk",
+            values=[
+              ("walk", "Route selection demo"),
+              ("todo", "Editable task list for Compose"),
+            ],
+          ),
+          @help.Arg::option(
+            "ui",
+            field=Text,
+            help="Native toolkit. Auto selects Views for walk and Compose for todo.",
+            default="auto",
+            values=[
+              ("auto", "Use the template default"),
+              ("views", "Java and Android Views"),
+              ("compose", "Kotlin and Jetpack Compose"),
+            ],
+          ),
           @help.Arg::option(
             "id",
             field=Text,
-            help="Android application ID. Defaults to local.tide.walk for Views or local.tide.compose for Compose.",
+            help="Android app ID. Defaults to local.tide.walk, local.tide.compose or local.tide.todo.",
             default="",
           ),
         ],
@@ -46,7 +66,7 @@ impl @help.Command for Command with fn help(self) {
       )
     Replay =>
       project_command(
-        "replay", "Run all scenarios from the initial scene against assets/app.json. Returns each visited path or the first failing step. No device, UI rendering or taps on the phone.",
+        "replay", "Run each scenario from a fresh initial state against assets/app.json. Checks transitions and Todo state assertions. Returns visited paths or the first failing step. No device or UI rendering.",
       )
     Preview =>
       project_command(
@@ -63,7 +83,7 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Replay, build, install and test this project on one authorized Android device. Replaces the app and its test-only instrumentation APK with adb install -r. The app's task restarts for each scenario. Use a dedicated test package and keep the screen unlocked. No data clearing or interaction outside the app.
           #|
-          #|Checks the displayed labels and enabled buttons after each touch and captures the app window, including each starting scene. Returns report (JSON), gallery (standalone HTML) and frames. Each run writes a fresh build/device/run.* directory. A failure exits nonzero and keeps available evidence.
+          #|Checks the rendered text and controls after each action and captures the app window, including each starting scene. Todo runs use isolated fixtures and check input text, item order and checked state. Returns report (JSON), gallery (standalone HTML) and frames. Each run writes a fresh build/device/run.* directory. A failure exits nonzero and keeps available evidence.
           #|
           #|Requires the build tools, adb, jq, base64 and timeout. If more than one device is connected, specify --serial or ANDROID_SERIAL. Compose supports --variant to exercise app-local colors and font scaling. To compare against a reviewed run, pass --baseline with its directory relative to the project or absolute. Comparison requires matching variants, paths, sizes and pixels for all frames.
         ),

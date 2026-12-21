@@ -5,10 +5,12 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import org.json.JSONObject
 
 /** Inspect only the target activity's merged Compose tree on its main thread. */
-class ComposeRunner : DeviceRunner() {
+open class ComposeRunner : DeviceRunner() {
     private var scrolling = false
 
     private fun semantics(view: View): SemanticsNode? {
@@ -46,6 +48,7 @@ class ComposeRunner : DeviceRunner() {
         }
         val pages = tree.mapNotNull { it.tag }.filter { it.startsWith("tide.scene:") }
         check(pages == listOf("tide.scene:$id")) { "expected $id, found $pages" }
+        expectedState?.let { return checkTodo(tree, id, scene, it) }
         val buttons = tree.filter { SemanticsActions.OnClick in it.config }
         val texts = tree.filterNot { it in buttons }.flatMap { it.text }
         for (key in listOf("title", "kicker", "body")) {
@@ -61,6 +64,77 @@ class ComposeRunner : DeviceRunner() {
         }
     }
 
+    private fun List<SemanticsNode>.tagged(id: String) =
+        singleOrNull { it.tag == id } ?: error("missing or duplicate control $id")
+
+    private fun checkTodo(tree: List<SemanticsNode>, id: String, scene: JSONObject, state: JSONObject) {
+        check(tree.any { scene.getString("title") in it.text && SemanticsProperties.Heading in it.config }) {
+            "wrong heading for $id"
+        }
+        fun action(key: String, text: String, enabled: Boolean = true): SemanticsNode {
+            val node = tree.tagged("tide.action:$key")
+            check(SemanticsActions.OnClick in node.config && node.enabled == enabled && text in node.text) {
+                "incorrect label or enabled state for $key"
+            }
+            return node
+        }
+        val items = state.getJSONArray("items")
+        when (id) {
+            "list" -> {
+                action("add", "新建待办")
+                for ((key, label) in mapOf("all" to "全部", "open" to "待完成", "done" to "已完成")) {
+                    val tab = action(key, label)
+                    check(tab.config.getOrNull(SemanticsProperties.Selected) == (state.getString("filter") == key)) {
+                        "wrong active filter $key"
+                    }
+                }
+                val progress = "已完成 " + state.getInt("completed") + " / " + state.getInt("count")
+                check(progress in tree.tagged("tide.progress").text) { "expected $progress" }
+                val keys = List(items.length()) { i -> items.getJSONObject(i).getInt("id") }
+                for (prefix in listOf("edit-", "toggle-")) {
+                    val actual = tree.mapNotNull { it.tag }.filter { it.startsWith("tide.action:$prefix") }
+                    check(actual == keys.map { "tide.action:$prefix$it" }) { "wrong visible tasks or order: $actual" }
+                }
+                keys.forEachIndexed { index, key ->
+                    val row = items.getJSONObject(index)
+                    action("edit-$key", row.getString("title"))
+                    val box = button(tree, "toggle-$key")
+                    val expected = if (row.getBoolean("done")) ToggleableState.On else ToggleableState.Off
+                    check(box.config.getOrNull(SemanticsProperties.ToggleableState) == expected &&
+                        SemanticsActions.OnClick in box.config) { "wrong completion state for $key" }
+                }
+            }
+            "create", "edit" -> {
+                val field = tree.tagged("tide.input:title")
+                check(field.config.getOrNull(SemanticsProperties.EditableText)?.text == state.getString("draft")
+                    && SemanticsActions.SetText in field.config) { "wrong title input or draft" }
+                action("save", "保存", state.getBoolean("saveEnabled"))
+                action("cancel", "取消")
+                if (id == "edit") action("delete", "删除待办")
+            }
+            "confirm" -> {
+                val selected = (0 until items.length()).map { items.getJSONObject(it) }
+                    .single { it.getInt("id") == state.getInt("selected") }
+                check(selected.getString("title") in tree.tagged("tide.selected").text) { "wrong task to delete" }
+                action("remove", "确认删除")
+                action("keep", "保留待办")
+            }
+            "error" -> action("retry", "重试")
+            else -> error("unknown task page $id")
+        }
+    }
+
+    override fun input(field: String, text: String) {
+        ui {
+            val node = nodes().tagged("tide.input:$field")
+            check(root().hasWindowFocus() && node.enabled && !node.boundsInWindow.isEmpty &&
+                node.config.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString(text)) == true) {
+                "cannot enter text in $field"
+            }
+        }
+        waitForIdleSync()
+    }
+
     private fun button(tree: List<SemanticsNode>, id: String) =
         tree.singleOrNull { it.tag == "tide.action:$id" && it.enabled }
             ?: error("missing or duplicate button $id")
@@ -69,6 +143,7 @@ class ComposeRunner : DeviceRunner() {
         scrolling = false
         val tree = nodes()
         val node = button(tree, id)
+        if (node.boundsInWindow.height >= node.size.height - 1f && !node.boundsInWindow.isEmpty) return
         val scroll = tree.firstOrNull { SemanticsActions.ScrollBy in it.config } ?: return
         val viewport = scroll.boundsInWindow
         val top = node.positionInWindow.y

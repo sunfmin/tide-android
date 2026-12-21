@@ -24,9 +24,12 @@ files() {
     files common_files template assets/app.json scenarios.json \
         res/drawable/bay.xml res/drawable/icon.xml res/values/styles.xml
     files views_files template .gitignore AndroidManifest.xml src/MainActivity.java
-    files compose_files templates/compose .gitignore AndroidManifest.xml \
-        TestManifest.xml gradle.properties settings.gradle build.gradle src/MainActivity.kt \
+    files gradle_files templates/compose .gitignore TestManifest.xml gradle.properties settings.gradle build.gradle
+    files compose_files templates/compose AndroidManifest.xml src/MainActivity.kt \
         src/WalkTheme.kt res/drawable/bay_night.xml res/values-night/styles.xml
+    files todo_files templates/todo AndroidManifest.xml test/TodoRunner.kt assets/app.json scenarios.json \
+        src/MainActivity.kt src/TodoModel.kt src/TodoTheme.kt res/drawable/icon.xml \
+        res/drawable/harbor.xml res/values/styles.xml res/values-night/styles.xml
     printf '///|\nlet android_script : String =\n'
     literal < host/android.sh
     printf '\n///|\nlet device_script : String =\n'
